@@ -1,4 +1,5 @@
 export type Profile = {
+  fixture_tasks?: string[];
   founder_id: string;
   profile_revision: number;
   confirmed_fields: Record<string, unknown>;
@@ -91,6 +92,27 @@ export async function signIn(base: string, password: string) {
     return {
       profile,
       logout,
+      analyze(scenario: Fields, profile_revision: number) {
+        return post("business/analyze", { scenario, profile_revision });
+      },
+      respond(scenario: Fields, profile_revision: number) {
+        return post<{ mode: string; text: string }>("conversation/respond", {
+          intent: "business_analysis",
+          scenario,
+          profile_revision,
+        });
+      },
+      tasks() {
+        return request<unknown>("/api/v1/tasks", { headers });
+      },
+      updateTask(id: string, status: "pending" | "completed") {
+        if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw Error("TASK");
+        return request<unknown>("/api/v1/tasks/" + id, {
+          method: "PATCH",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+      },
       async transcribe(uri: string, language: string) {
         const form = new FormData();
         form.append("audio", {

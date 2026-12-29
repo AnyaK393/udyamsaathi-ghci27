@@ -61,3 +61,55 @@ test('review does not write and stale confirmation fails',async t=>{
  assert.equal((await client.confirm(fields,0)).profile_revision,1)
  await client.logout()
 })
+
+import {example,readEstimate,readTasks,reviseFixture,sampleEstimate} from '../src/services/business.ts'
+const scenario={...example,price_paise:6500}
+test('reject missing costs, fractional volume, negative and zero price',()=>{
+ assert.equal(parseField('materials_paise',''),null)
+ assert.equal(parseField('labor_paise','0'),0)
+ assert.equal(parseField('expected_units','३००'),300)
+ assert.equal(parseField('expected_units','3.2'),null)
+ assert.equal(parseField('fixed_cost_paise','-10'),null)
+ assert.equal(parseField('price_paise','0'),null)
+})
+test('offline results match only the two approved scenarios',()=>{
+ const loss=sampleEstimate({...example,price_paise:5000})
+ assert.deepEqual([loss.unit_contribution_paise,loss.monthly_contribution_paise,loss.break_even_units],[-200,-60000,null])
+ const r=sampleEstimate(scenario)
+ assert.deepEqual([r.unit_contribution_paise,r.monthly_contribution_paise,r.margin_percent,r.operating_surplus_paise,r.break_even_units],[1300,390000,20,240000,116])
+ assert.throws(()=>sampleEstimate({...scenario,expected_units:301}),/SAMPLE/)
+ assert.throws(()=>sampleEstimate({...scenario,materials_paise:0}),/SAMPLE/)
+})
+test('saved fixture preserves P1 and restores price, volume and checklist',()=>{
+ const original=reviseFixture(fixture,{price_paise:5000,product:'papad'})
+ const saved=JSON.parse(JSON.stringify(reviseFixture(original,scenario,['batch'])))
+ assert.equal(saved.profile_revision,2)
+ assert.equal(saved.confirmed_fields.product,'papad')
+ assert.equal(display('price_paise',saved.confirmed_fields.price_paise),'65')
+ assert.equal(display('expected_units',saved.confirmed_fields.expected_units),'300')
+ assert.deepEqual(saved.fixture_tasks,['batch'])
+ assert.equal(original.confirmed_fields.price_paise,5000)
+ assert.throws(()=>reviseFixture(founder,scenario),/MODE/)
+})
+const estimate={...sampleEstimate(scenario),profile_revision:0,mode:'live',currency:'INR'}
+test('reject mismatched or malformed financial results',()=>{
+ for(const patch of [{profile_revision:1},{currency:'USD'},{mode:'fixture'},{price_paise:50},{break_even_units:null},{unit_contribution_paise:1.5}]){
+ assert.throws(()=>readEstimate({...estimate,...patch},scenario,0),/ESTIMATE/)
+ }
+})
+test('live scenario, response and checklist use authenticated routes',async t=>{
+ const task={id:'batch',title:'Test batch',why:'Check cost',timeframe:'Today',status:'pending'}
+ const tasks={mode:'live',tasks:[task]}
+ const calls=mock(t,health,login,founder,estimate,{mode:'live',text:'Review'},tasks,logout(),logout())
+ const client=await signIn(base,'demo')
+ assert.deepEqual(readEstimate(await client.analyze(scenario,0),scenario,0),estimate)
+ assert.equal((await client.respond(scenario,0)).text,'Review')
+ assert.deepEqual(readTasks(await client.tasks()),[task])
+ assert.throws(()=>readTasks({...tasks,tasks:[task,task]}),/TASKS/)
+ assert.throws(()=>client.updateTask('../founder','pending'),/TASK/)
+ await client.updateTask('batch','completed')
+ await client.logout()
+ assert.deepEqual(calls.slice(3,7).map(([url,i])=>[url.slice(base.length+7),i.method??'GET']),[['/business/analyze','POST'],['/conversation/respond','POST'],['/tasks','GET'],['/tasks/batch','PATCH']])
+ assert.deepEqual(JSON.parse(calls[3][1].body),{scenario,profile_revision:0})
+ assert.deepEqual(JSON.parse(calls[6][1].body),{status:'completed'})
+})

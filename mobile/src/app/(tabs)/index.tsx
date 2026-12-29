@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Button, Page, Card, Feedback, useLabel, green } from "../../ui";
 import { signIn, type SessionClient, type Profile } from "../../services/api";
 
+import { Business } from "../../Business";
 import { Voice, loadFixture } from "../../Voice";
 import { keys, display } from "../../services/facts";
 const base = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -13,6 +14,7 @@ export default function Home() {
     base ? null : loadFixture(),
   );
   const [client, connect] = useState<SessionClient | null>(null);
+  const [business, openBusiness] = useState(false);
   const [password, change] = useState("");
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -37,6 +39,15 @@ export default function Home() {
       wait(false);
     }
   }
+  if (business && profile)
+    return (
+      <Business
+        profile={profile}
+        client={client}
+        save={set}
+        back={() => openBusiness(false)}
+      />
+    );
   return (
     <Page>
       <Text style={{ color: green, fontWeight: "700" }}>
@@ -130,6 +141,12 @@ export default function Home() {
           </>
         )}
       </Card>
+      {profile && profile.confirmed_fields.price_paise != null && (
+        <Button
+          title={t("खर्च आणि किंमत तपासा", "Review costs and price")}
+          onPress={() => openBusiness(true)}
+        />
+      )}
       {profile && <Voice client={client} profile={profile} save={set} />}
       <Button
         light

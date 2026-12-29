@@ -15,6 +15,9 @@ import { keys, sample, parseField, display } from "./services/facts";
 function storage() {
   return new File(Paths.document, "sunita-p1.json");
 }
+export function storeFixture(profile: Profile) {
+  storage().write(JSON.stringify(profile));
+}
 export function loadFixture(): Profile {
   try {
     const p = JSON.parse(storage().textSync());
@@ -127,7 +130,7 @@ export function Voice({
           profile_revision: profile.profile_revision + 1,
           confirmed_fields: { ...profile.confirmed_fields, ...confirmed },
         };
-    if (!client) storage().write(JSON.stringify(next));
+    if (!client) storeFixture(next);
     save(next);
     change("");
     done(true);
