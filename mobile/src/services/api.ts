@@ -1,0 +1,201 @@
+import type { PilotInput, PilotResult, Scheme } from "./capital";
+export type Profile = {
+  fixture_tasks?: string[];
+  founder_id: string;
+  profile_revision: number;
+  confirmed_fields: Record<string, unknown>;
+  mode: "live" | "fixture";
+};
+type Session = {
+  access_token: string;
+  token_type: string;
+  role: string;
+  mode: string;
+};
+type Health = { status: string; synthetic_only: boolean };
+type ApiError = {
+  error: { code: string; message: string; retryable: boolean };
+  request_id: string;
+};
+
+export const fixture: Profile = {
+  founder_id: "369c9d0e-7ca0-4def-bd1e-b2a45d437df2",
+  profile_revision: 0,
+  confirmed_fields: {},
+  mode: "fixture",
+};
+
+export async function signIn(base: string, password: string) {
+  const url = new URL(base);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    throw Error("HTTPS");
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(base.replace(/\/+$/, "") + path, {
+        ...init,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        if (res.status === 409) throw Error("STALE");
+        const body: ApiError = await res.json();
+        throw Error(body.error.code);
+      }
+      return res.status === 204 ? (undefined as T) : await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const health = await request<Health>("/health");
+  if (health.status !== "ready" || health.synthetic_only !== true)
+    throw Error("HEALTH");
+  const session = await request<Session>("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "sunita", password }),
+  });
+  if (
+    !session.access_token ||
+    session.token_type !== "bearer" ||
+    session.mode !== "live" ||
+    session.role !== "founder"
+  )
+    throw Error("SESSION");
+  const headers = { Authorization: "Bearer " + session.access_token };
+  const logout = () =>
+    request<void>("/api/v1/auth/session", { method: "DELETE", headers });
+  async function post<T extends { mode: string }>(
+    path: string,
+    data: object,
+  ): Promise<T> {
+    const form = data instanceof FormData;
+    const result = await request<T>("/api/v1/" + path, {
+      method: "POST",
+      headers: form
+        ? headers
+        : { ...headers, "Content-Type": "application/json" },
+      body: form ? data : JSON.stringify(data),
+    });
+    if (result.mode !== "live") throw Error("MODE");
+    return result;
+  }
+  try {
+    const profile = validate(
+      await request<Profile>("/api/v1/founder", { headers }),
+    );
+    return {
+      profile,
+      logout,
+      pilot(input: PilotInput, profile_revision: number) {
+        return post<PilotResult>("business/pilot", {
+          ...input,
+          profile_revision,
+        });
+      },
+      matchSchemes(loan_amount_paise: number, profile_revision: number) {
+        return post<
+          (Scheme & { mode: "live" }) | { mode: "live"; schemes: Scheme[] }
+        >("schemes/match", { loan_amount_paise, profile_revision });
+      },
+      analyze(scenario: Fields, profile_revision: number) {
+        return post("business/analyze", { scenario, profile_revision });
+      },
+      respond(scenario: Fields, profile_revision: number) {
+        return post<{ mode: string; text: string }>("conversation/respond", {
+          intent: "business_analysis",
+          scenario,
+          profile_revision,
+        });
+      },
+      tasks() {
+        return request<unknown>("/api/v1/tasks", { headers });
+      },
+      updateTask(id: string, status: "pending" | "completed") {
+        if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw Error("TASK");
+        return request<unknown>("/api/v1/tasks/" + id, {
+          method: "PATCH",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+      },
+      async transcribe(uri: string, language: string) {
+        const form = new FormData();
+        form.append("audio", {
+          uri,
+          name: "idea.m4a",
+          type: "audio/mp4",
+        } as unknown as Blob);
+        form.append("language", language);
+        form.append("demo_acknowledged", "true");
+        const result = await post<{ mode: string; transcript: string }>(
+          "voice/transcribe",
+          form,
+        );
+        if (typeof result.transcript !== "string" || !result.transcript.trim())
+          throw Error("TRANSCRIPT");
+        return result.transcript;
+      },
+      async extract(text: string, profile_revision: number) {
+        const result = await post<{
+          mode: string;
+          proposed_patch: Fields;
+          response_text: string;
+        }>("conversation/extract", { text, profile_revision });
+        const patch = result.proposed_patch;
+        if (
+          !patch ||
+          typeof patch !== "object" ||
+          Array.isArray(patch) ||
+          typeof result.response_text !== "string" ||
+          !result.response_text.trim()
+        )
+          throw Error("PATCH");
+        return result;
+      },
+      async confirm(fields: Fields, expected_revision: number) {
+        const next = validate(
+          await post<Profile>("founder/confirm", { fields, expected_revision }),
+        );
+        if (
+          next.founder_id !== profile.founder_id ||
+          next.profile_revision <= expected_revision ||
+          Object.entries(fields).some(
+            ([k, v]) => next.confirmed_fields[k] !== v,
+          )
+        )
+          throw Error("PROFILE");
+        return next;
+      },
+    };
+  } catch (error) {
+    await logout();
+    throw error;
+  }
+}
+export type SessionClient = Awaited<ReturnType<typeof signIn>>;
+export type Fields = Record<string, string | number>;
+export async function checkFounder(base: string, password: string) {
+  const client = await signIn(base, password);
+  await client.logout();
+  return client.profile;
+}
+function validate(p: Profile) {
+  if (
+    p.mode !== "live" ||
+    !p.founder_id ||
+    !Number.isSafeInteger(p.profile_revision) ||
+    p.profile_revision < 0 ||
+    !p.confirmed_fields ||
+    typeof p.confirmed_fields !== "object" ||
+    Array.isArray(p.confirmed_fields)
+  )
+    throw Error("PROFILE");
+  return p;
+}
