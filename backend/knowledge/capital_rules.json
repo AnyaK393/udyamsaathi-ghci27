@@ -1,0 +1,12 @@
+{
+  "pmmy": {
+    "version": "2026-12-30-dfs-band-review",
+    "source_id": "G1",
+    "bands": [
+      {"name": "SHISHU", "scheme_id": "PMMY_SHISHU", "min_exclusive_paise": 0, "max_inclusive_paise": 5000000, "requires_prior_tarun_repaid": false},
+      {"name": "KISHORE", "scheme_id": "PMMY_KISHORE", "min_exclusive_paise": 5000000, "max_inclusive_paise": 50000000, "requires_prior_tarun_repaid": false},
+      {"name": "TARUN", "scheme_id": "PMMY_TARUN", "min_exclusive_paise": 50000000, "max_inclusive_paise": 100000000, "requires_prior_tarun_repaid": false},
+      {"name": "TARUN_PLUS", "scheme_id": "PMMY_TARUN_PLUS", "min_exclusive_paise": 100000000, "max_inclusive_paise": 200000000, "requires_prior_tarun_repaid": true}
+    ]
+  }
+}

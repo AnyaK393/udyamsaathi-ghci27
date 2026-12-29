@@ -64,6 +64,7 @@ export type Scheme = {
   reason_codes?: string[];
   missing_checks: string[];
   rule_version: string;
+  retrieval_mode?: "reviewed_card_fallback" | "local_vector";
   loan_amount_paise?: number;
 };
 export const schemeExamples: Scheme[] = [

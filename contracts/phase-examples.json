@@ -122,25 +122,32 @@
     },
     "pilot": {
       "mode": "live",
+      "order_value_paise": 650000,
       "advance_paise": 325000,
+      "production_cash_paise": 520000,
       "variable_cash_gap_paise": 195000,
       "allocated_savings_paise": 100000,
-      "remaining_gap_paise": 95000
+      "remaining_gap_paise": 95000,
+      "assumption": "फक्त मिळालेली आगाऊ रक्कम आणि निश्चित ऑर्डर धरा; वितरण व परताव्याची जबाबदारी राहते."
     },
     "scheme": {
       "scheme_id": "PMMY_KISHORE",
       "eligibility": "MATCH",
       "availability": "UNVERIFIED",
+      "last_verified_at": null,
       "source_ids": [
         "G1"
       ],
-      "last_verified_at": null,
-      "rule_version": "draft",
+      "reason_codes": [
+        "AMOUNT_IN_KISHORE_BAND"
+      ],
       "missing_checks": [
         "lender-specific criteria",
         "current availability"
       ],
-      "mode": "fixture"
+      "rule_version": "2026-12-30-dfs-band-review",
+      "loan_amount_paise": 18000000,
+      "retrieval_mode": "reviewed_card_fallback"
     },
     "document_scan": {
       "scan_id": "f6c51bb2-ce20-44fc-b08c-bb3d9a148de4",

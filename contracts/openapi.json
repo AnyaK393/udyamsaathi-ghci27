@@ -563,6 +563,88 @@
           }
         }
       }
+    },
+    "/api/v1/business/pilot": {
+      "post": {
+        "summary": "Business Pilot",
+        "operationId": "business_pilot_api_v1_business_pilot_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PilotInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/schemes/match": {
+      "post": {
+        "summary": "Match Schemes",
+        "operationId": "match_schemes_api_v1_schemes_match_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemeQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -863,6 +945,71 @@
           "password"
         ],
         "title": "Login"
+      },
+      "PilotInput": {
+        "properties": {
+          "profile_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Profile Revision"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "price_paise": {
+            "type": "integer",
+            "title": "Price Paise"
+          },
+          "advance_percent": {
+            "type": "integer",
+            "title": "Advance Percent"
+          },
+          "unit_variable_cost_paise": {
+            "type": "integer",
+            "title": "Unit Variable Cost Paise"
+          },
+          "upfront_expenses_paise": {
+            "type": "integer",
+            "title": "Upfront Expenses Paise"
+          },
+          "allocated_savings_paise": {
+            "type": "integer",
+            "title": "Allocated Savings Paise"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "qty",
+          "price_paise",
+          "advance_percent",
+          "unit_variable_cost_paise",
+          "upfront_expenses_paise",
+          "allocated_savings_paise"
+        ],
+        "title": "PilotInput"
+      },
+      "SchemeQuery": {
+        "properties": {
+          "profile_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Profile Revision"
+          },
+          "loan_amount_paise": {
+            "type": "integer",
+            "title": "Loan Amount Paise"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "loan_amount_paise"
+        ],
+        "title": "SchemeQuery"
       },
       "SessionInfo": {
         "properties": {

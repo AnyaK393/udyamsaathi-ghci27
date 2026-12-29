@@ -27,10 +27,13 @@ from .schemas import (
     BusinessScenario,
     BusinessResponse,
     TaskUpdate,
+    PilotInput,
+    SchemeQuery,
 )
 from .security import token_hash, valid_password
 from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
+from .capital import pilot, schemes
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -213,6 +216,27 @@ def create_app(engine):
         task.status = body.status
         db.commit()
         return {"mode": "live", "id": task_id, "status": task.status}
+
+    @app.post("/api/v1/business/pilot")
+    def business_pilot(body: PilotInput, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if profile.revision != body.profile_revision:
+            raise HTTPException(409)
+        confirmed_savings = (profile.confirmed_fields or {}).get("available_capital_paise")
+        if confirmed_savings is not None and body.allocated_savings_paise > confirmed_savings:
+            raise HTTPException(422)
+        return pilot(body.model_dump(exclude={"profile_revision"}))
+
+    @app.post("/api/v1/schemes/match")
+    def match_schemes(body: SchemeQuery, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if profile.revision != body.profile_revision:
+            raise HTTPException(409)
+        return schemes(body.loan_amount_paise)
 
     return app
 
