@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .db import FounderProfile, LoginSession, User, database, demo_path
+from .db import FounderProfile, FounderTask, LoginSession, User, database, demo_path
 from .schemas import (
     ApiError,
     ConfirmFields,
@@ -24,9 +24,13 @@ from .schemas import (
     Login,
     SessionInfo,
     Transcription,
+    BusinessScenario,
+    BusinessResponse,
+    TaskUpdate,
 )
 from .security import token_hash, valid_password
 from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
+from .business import analyze, explain, task_list
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -54,6 +58,8 @@ def create_app(engine):
     with engine.begin() as connection:
         if "founder_profiles" in inspect(connection).get_table_names() and "confirmed_fields" not in {c["name"] for c in inspect(connection).get_columns("founder_profiles")}:
             connection.execute(text("ALTER TABLE founder_profiles ADD COLUMN confirmed_fields JSON NOT NULL DEFAULT '{}'"))
+
+    FounderTask.__table__.create(engine, checkfirst=True)
 
     def db_session():
         with Session(engine) as session:
@@ -166,6 +172,47 @@ def create_app(engine):
             if len(body) > MAX_BODY_BYTES:
                 raise HTTPException(413)
         return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
+
+    @app.post("/api/v1/business/analyze")
+    def business_analyze(body: BusinessScenario, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if profile.revision != body.profile_revision:
+            raise HTTPException(409)
+        return analyze(profile.confirmed_fields or {}, body.scenario, profile.revision)
+
+    @app.post("/api/v1/conversation/respond")
+    def conversation_respond(body: BusinessResponse, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if profile.revision != body.profile_revision:
+            raise HTTPException(409)
+        return {"mode": "live", "text": explain(analyze(profile.confirmed_fields or {}, body.scenario, profile.revision))}
+
+    @app.get("/api/v1/tasks")
+    def tasks(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        statuses = {t.task_id: t.status for t in db.scalars(select(FounderTask).where(FounderTask.founder_id == login.user_id))}
+        return {"mode": "live", "tasks": task_list(profile.confirmed_fields or {}, statuses)}
+
+    @app.patch("/api/v1/tasks/{task_id}")
+    def update_task(task_id: str, body: TaskUpdate, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if task_id not in {task["id"] for task in task_list(profile.confirmed_fields or {}, {})}:
+            raise HTTPException(404)
+        task = db.get(FounderTask, (login.user_id, task_id))
+        if task is None:
+            task = FounderTask(founder_id=login.user_id, task_id=task_id)
+            db.add(task)
+        task.status = body.status
+        db.commit()
+        return {"mode": "live", "id": task_id, "status": task.status}
 
     return app
 

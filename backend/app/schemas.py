@@ -67,3 +67,21 @@ class ErrorDetail(BaseModel):
 class ApiError(BaseModel):
     error: ErrorDetail
     request_id: UUID
+
+
+class BusinessScenario(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    profile_revision: int = Field(ge=0)
+    scenario: dict[str, int]
+
+
+class BusinessResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    profile_revision: int = Field(ge=0)
+    intent: Literal["business_analysis"]
+    scenario: dict[str, int]
+
+
+class TaskUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["pending", "completed"]

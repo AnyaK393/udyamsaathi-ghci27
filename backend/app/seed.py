@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .db import Base, FounderProfile, LoginSession, User, database, demo_path
+from .db import Base, FounderProfile, FounderTask, LoginSession, User, database, demo_path
 from .security import hash_password
 
 
@@ -26,6 +26,7 @@ def seed(engine, *, reset=False):
             session.flush()
             session.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
             if role == "founder":
+                session.execute(delete(FounderTask).where(FounderTask.founder_id == user.id))
                 session.merge(FounderProfile(founder_id=user.id, revision=0, confirmed_fields={}))
     return credentials
 

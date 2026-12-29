@@ -20,6 +20,7 @@ FIELDS = {
     'packaging_paise',
     'labor_paise',
     'other_variable_paise',
+    'fixed_cost_paise',
 }
 SAMPLE = 'मला घरचे पापड विकायचे आहेत. माझी बचत ₹20,000 आहे. 250 ग्रॅम पाकिटाची किंमत ₹50 ठेवायची आहे.'
 MAX_AUDIO_BYTES = 5_000_000

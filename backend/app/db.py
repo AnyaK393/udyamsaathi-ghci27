@@ -55,3 +55,10 @@ def database(path: Path):
         connection.execute("PRAGMA foreign_keys=ON")
 
     return engine
+
+
+class FounderTask(Base):
+    __tablename__ = "founder_tasks"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    task_id: Mapped[str] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(default="pending")
