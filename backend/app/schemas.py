@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt
 
 
 class Login(BaseModel):
@@ -72,14 +72,14 @@ class ApiError(BaseModel):
 class BusinessScenario(BaseModel):
     model_config = ConfigDict(extra="forbid")
     profile_revision: int = Field(ge=0)
-    scenario: dict[str, int]
+    scenario: dict[str, StrictInt]
 
 
 class BusinessResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     profile_revision: int = Field(ge=0)
     intent: Literal["business_analysis"]
-    scenario: dict[str, int]
+    scenario: dict[str, StrictInt]
 
 
 class TaskUpdate(BaseModel):

@@ -37,6 +37,8 @@ def analyze(confirmed, scenario, revision):
     contribution = v['price_paise'] - unit_cost
     units = v['expected_units']
     fixed = v['fixed_cost_paise']
+    if units is not None and abs(contribution * units) > 9_007_199_254_740_991:
+        raise HTTPException(422)
     margin = (Decimal(contribution) * 100 / Decimal(v['price_paise'])) if contribution > 0 else None
     return {
         'mode': 'live', 'profile_revision': revision, 'currency': 'INR',
