@@ -1,0 +1,402 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.db import database
+from app.main import create_app
+from app.seed import seed
+from app.voice import MAX_AUDIO_BYTES, MAX_BODY_BYTES, SAMPLE
+
+
+@pytest.fixture
+def setup(tmp_path):
+    engine = database(tmp_path / "voice.sqlite3")
+    passwords = seed(engine)
+    with TestClient(create_app(engine)) as client:
+        yield client, engine, passwords
+    engine.dispose()
+
+
+def sign_in(client, passwords, username="sunita"):
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"username": username, "password": passwords[username]},
+    )
+    assert response.status_code == 200
+    return {"Authorization": "Bearer " + response.json()["access_token"]}
+
+
+def upload_form(audio=b"fake-m4a", mime="audio/mp4", language="mr", ack="true", filename="idea.m4a"):
+    return (
+        {"audio": (filename, audio, mime)},
+        {"language": language, "demo_acknowledged": ack},
+    )
+
+
+def test_phase1_routes_require_founder_session(setup):
+    client, _, passwords = setup
+    supplier = sign_in(client, passwords, "supplier")
+    for path, body in [
+        ("/api/v1/conversation/extract", {"text": "papad", "profile_revision": 0}),
+        ("/api/v1/founder/confirm", {"expected_revision": 0, "fields": {"price_paise": 5000}}),
+    ]:
+        assert client.post(path, json=body).status_code == 401
+        assert client.post(path, headers=supplier, json=body).status_code == 403
+    files, data = upload_form()
+    assert client.post("/api/v1/voice/transcribe", files=files, data=data).status_code == 401
+    assert client.post("/api/v1/voice/transcribe", headers=supplier, files=files, data=data).status_code == 403
+
+
+def test_transcribe_live_mock_and_extension_mapping(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["filename"] = kwargs["files"]["file"][0]
+        captured["data"] = kwargs["data"]
+        return httpx.Response(200, json={"text": "मला पापड विकायचे आहेत."}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("app.voice.httpx.post", fake_post)
+    files, data = upload_form(audio=b"RIFFWAVE", mime="audio/wav", language="mr", filename="idea.wav")
+    resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "transcript": "मला पापड विकायचे आहेत.",
+        "language": "mr",
+        "needs_review": True,
+        "mode": "live",
+        "fallback_reason": None,
+    }
+    assert captured["filename"] == "idea.wav"
+    assert captured["data"]["model"] == "whisper-large-v3-turbo"
+    assert captured["data"]["language"] == "mr"
+
+
+def test_transcribe_accepts_x_m4a_and_falls_back_on_provider_error(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+
+    def fail_post(*_args, **_kwargs):
+        raise httpx.TimeoutException("timeout")
+
+    monkeypatch.setattr("app.voice.httpx.post", fail_post)
+    files, data = upload_form(mime="audio/x-m4a", language="hi")
+    resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "transcript": SAMPLE,
+        "language": "hi",
+        "needs_review": True,
+        "mode": "fixture",
+        "fallback_reason": "timeout",
+    }
+
+
+def test_transcribe_reports_quota_fallback_reason(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setattr(
+        "app.voice.httpx.post",
+        lambda url, *_a, **_kw: httpx.Response(429, request=httpx.Request("POST", url)),
+    )
+    files, data = upload_form()
+    resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "fixture"
+    assert resp.json()["fallback_reason"] == "quota_exceeded"
+
+
+def test_transcribe_rejects_sensitive_transcript_output(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setattr(
+        "app.voice.httpx.post",
+        lambda url, *_a, **_kw: httpx.Response(200, json={"text": "माझा आधार 1234 5678 9012 आहे"}, request=httpx.Request("POST", url)),
+    )
+    files, data = upload_form()
+    resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("audio", "mime", "language", "ack"),
+    [
+        (b"", "audio/mp4", "mr", "true"),
+        (b"abc", "audio/ogg", "mr", "true"),
+        (b"abc", "audio/mp4", "fr", "true"),
+        (b"abc", "audio/mp4", "mr", "false"),
+    ],
+)
+def test_transcribe_validation_rejects_bad_uploads(setup, audio, mime, language, ack):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    files, data = upload_form(audio=audio, mime=mime, language=language, ack=ack)
+    assert client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data).status_code == 422
+
+
+def test_transcribe_size_limit_matches_5mb_spec(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setattr("app.voice.key", lambda _name: "")
+    # 4.5 MB should be accepted now (previously rejected at 4 MB).
+    files, data = upload_form(audio=b"a" * 4_500_000)
+    ok = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert ok.status_code == 200 and ok.json()["mode"] == "fixture" and ok.json()["fallback_reason"] == "no_key"
+    # Over MAX_BODY_BYTES must return 413.
+    big_files, big_data = upload_form(audio=b"a" * (MAX_BODY_BYTES + 10))
+    too_big = client.post("/api/v1/voice/transcribe", headers=headers, files=big_files, data=big_data)
+    assert too_big.status_code == 413
+    assert too_big.json()["error"]["code"] == "AUDIO_TOO_LARGE"
+    assert MAX_AUDIO_BYTES == 5_000_000
+
+
+def test_extract_filters_null_from_gemini_and_falls_back_cleanly(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+
+    def fake_gemini(_url, **_kwargs):
+        payload = {
+            "product": "पापड",
+            "available_capital_paise": 2_000_000,
+            "price_paise": 5000,
+            "expected_units": None,
+        }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+            request=httpx.Request("POST", _url),
+        )
+
+    monkeypatch.setattr("app.voice.httpx.post", fake_gemini)
+    resp = client.post(
+        "/api/v1/conversation/extract",
+        headers=headers,
+        json={"text": SAMPLE, "profile_revision": 0},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mode"] == "live"
+    assert body["fallback_reason"] is None
+    assert body["proposed_patch"] == {
+        "product": "पापड",
+        "available_capital_paise": 2_000_000,
+        "price_paise": 5000,
+    }
+    # Extraction never mutates confirmed profile state.
+    assert client.get("/api/v1/founder", headers=headers).json()["profile_revision"] == 0
+
+    # If Gemini returns only nulls / invalid data, fall back to labeled fixture instead of 422.
+    monkeypatch.setattr(
+        "app.voice.httpx.post",
+        lambda url, *_a, **_kw: httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": '{"expected_units": null}'}]}}]},
+            request=httpx.Request("POST", url),
+        ),
+    )
+    fallback = client.post(
+        "/api/v1/conversation/extract",
+        headers=headers,
+        json={"text": SAMPLE, "profile_revision": 0},
+    )
+    assert fallback.status_code == 200 and fallback.json()["mode"] == "fixture"
+    assert fallback.json()["fallback_reason"] == "invalid_response"
+
+
+def test_extract_never_sends_non_sample_text_to_gemini(setup, monkeypatch):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    called = False
+
+    def should_not_call(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Gemini must not receive non-approved text")
+
+    monkeypatch.setattr("app.voice.httpx.post", should_not_call)
+    resp = client.post(
+        "/api/v1/conversation/extract",
+        headers=headers,
+        json={"text": "किंमत ₹50 आणि बचत ₹20,000", "profile_revision": 0},
+    )
+    assert not called
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "fixture"
+    assert resp.json()["fallback_reason"] == "unapproved_sample"
+    assert resp.json()["proposed_patch"] == {
+        "available_capital_paise": 2_000_000,
+        "price_paise": 5000,
+    }
+
+
+@pytest.mark.parametrize(
+    ("text_input", "expected"),
+    [
+        (SAMPLE, {"product": "पापड", "available_capital_paise": 2_000_000, "price_paise": 5000}),
+        ("किंमत ₹50 आणि बचत ₹20,000", {"available_capital_paise": 2_000_000, "price_paise": 5000}),
+        ("₹50 किंमत आणि ₹20,000 बचत", {"available_capital_paise": 2_000_000, "price_paise": 5000}),
+        ("papad business, price ₹50 nahi ₹65, budget २०,००० रुपये", {"product": "पापड", "available_capital_paise": 2_000_000, "price_paise": 6500}),
+        ("बचत वीस हजार, किंमत नाही", {}),
+        ("माझी बचत 15000 रुपये आणि 50 रुपये किंमत", {"available_capital_paise": 1_500_000, "price_paise": 5000}),
+    ],
+)
+def test_extract_fixture_handles_order_corrections_and_missing_values(setup, monkeypatch, text_input, expected):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    monkeypatch.setattr("app.voice.key", lambda _name: "")
+    resp = client.post(
+        "/api/v1/conversation/extract",
+        headers=headers,
+        json={"text": text_input, "profile_revision": 0},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["mode"] == "fixture"
+    assert resp.json()["proposed_patch"] == expected
+
+
+@pytest.mark.parametrize(
+    "bad_text",
+    [
+        "email me at sunita@example.com",
+        "my phone is 9876543210",
+        "call +91 98765 43210",
+        "aadhaar 1234 5678 9012",
+        "PAN ABCDE1234F",
+        "माझा आधार नंबर",
+    ],
+)
+def test_extract_rejects_sensitive_patterns(setup, bad_text):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    resp = client.post(
+        "/api/v1/conversation/extract",
+        headers=headers,
+        json={"text": bad_text, "profile_revision": 0},
+    )
+    assert resp.status_code == 422
+
+
+def test_confirm_persists_across_sessions_and_enforces_revision(setup):
+    client, engine, passwords = setup
+    headers = sign_in(client, passwords)
+
+    first = client.post(
+        "/api/v1/founder/confirm",
+        headers=headers,
+        json={"expected_revision": 0, "fields": {"product": "पापड", "available_capital_paise": 2_000_000, "price_paise": 5000}},
+    )
+    assert first.status_code == 200 and first.json()["profile_revision"] == 1
+
+    # Partial update preserves earlier confirmed fields and accepts aligned Phase 2 cost keys.
+    second = client.post(
+        "/api/v1/founder/confirm",
+        headers=headers,
+        json={
+            "expected_revision": 1,
+            "fields": {
+                "price_paise": 6500,
+                "materials_paise": 2500,
+                "packaging_paise": 800,
+                "labor_paise": 1000,
+                "other_variable_paise": 900,
+            },
+        },
+    )
+    assert second.status_code == 200
+    assert second.json()["profile_revision"] == 2
+    assert second.json()["confirmed_fields"] == {
+        "product": "पापड",
+        "available_capital_paise": 2_000_000,
+        "price_paise": 6500,
+        "materials_paise": 2500,
+        "packaging_paise": 800,
+        "labor_paise": 1000,
+        "other_variable_paise": 900,
+    }
+
+    # Stale revision fails with 409.
+    stale = client.post(
+        "/api/v1/founder/confirm",
+        headers=headers,
+        json={"expected_revision": 1, "fields": {"price_paise": 7000}},
+    )
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "STALE_REVISION"
+    assert client.post(
+        "/api/v1/conversation/extract",
+        headers=headers,
+        json={"text": SAMPLE, "profile_revision": 1},
+    ).status_code == 409
+
+    # Fresh session + restarted app still returns confirmed state.
+    with TestClient(create_app(engine)) as restarted:
+        fresh = sign_in(restarted, passwords)
+        loaded = restarted.get("/api/v1/founder", headers=fresh).json()
+        assert loaded == second.json()
+
+
+def test_confirm_concurrent_revision_has_one_winner(setup):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+
+    def submit(price):
+        return client.post(
+            "/api/v1/founder/confirm",
+            headers=headers,
+            json={"expected_revision": 0, "fields": {"price_paise": price}},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(submit, (5000, 6500)))
+    assert sorted(r.status_code for r in results) == [200, 409]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"unknown": 1},
+        {"price_paise": 0},
+        {"price_paise": -100},
+        {"price_paise": True},
+        {"expected_units": 0},
+        {"product": "   "},
+        {"product": "contact 9876543210"},
+    ],
+)
+def test_confirm_rejects_invalid_fields(setup, fields):
+    client, _, passwords = setup
+    headers = sign_in(client, passwords)
+    resp = client.post(
+        "/api/v1/founder/confirm",
+        headers=headers,
+        json={"expected_revision": 0, "fields": fields},
+    )
+    assert resp.status_code == 422
+    assert client.get("/api/v1/founder", headers=headers).json()["profile_revision"] == 0
+
+
+def test_legacy_sqlite_migration_adds_confirmed_fields_column(tmp_path):
+    engine = database(tmp_path / "legacy.sqlite3")
+    with Session(engine) as db, db.begin():
+        db.execute(text("CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT)"))
+        db.execute(text("CREATE TABLE founder_profiles (founder_id TEXT PRIMARY KEY REFERENCES users(id), revision INTEGER)"))
+        db.execute(text("CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id), expires_at INTEGER)"))
+    with TestClient(create_app(engine)) as client:
+        assert client.get("/health").status_code == 503
+        cols = {row[1] for row in engine.connect().execute(text("PRAGMA table_info(founder_profiles)"))}
+        assert "confirmed_fields" in cols
+    engine.dispose()

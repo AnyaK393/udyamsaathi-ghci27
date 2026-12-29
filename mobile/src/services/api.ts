@@ -74,6 +74,7 @@ export async function signIn(base: string, password: string) {
   async function post<T extends { mode: string }>(
     path: string,
     data: object,
+    allowFixture = false,
   ): Promise<T> {
     const form = data instanceof FormData;
     const result = await request<T>("/api/v1/" + path, {
@@ -83,7 +84,7 @@ export async function signIn(base: string, password: string) {
         : { ...headers, "Content-Type": "application/json" },
       body: form ? data : JSON.stringify(data),
     });
-    if (result.mode !== "live") throw Error("MODE");
+    if (result.mode !== "live" && !(allowFixture && result.mode === "fixture")) throw Error("MODE");
     return result;
   }
   try {
@@ -137,17 +138,18 @@ export async function signIn(base: string, password: string) {
         const result = await post<{ mode: string; transcript: string }>(
           "voice/transcribe",
           form,
+          true,
         );
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
-        return result.transcript;
+        return result.mode === "fixture" ? "नमुना · " + result.transcript : result.transcript;
       },
       async extract(text: string, profile_revision: number) {
         const result = await post<{
           mode: string;
           proposed_patch: Fields;
           response_text: string;
-        }>("conversation/extract", { text, profile_revision });
+        }>("conversation/extract", { text, profile_revision }, true);
         const patch = result.proposed_patch;
         if (
           !patch ||

@@ -7,7 +7,7 @@
   },
   "proposed_for_mobile_review": {
     "transcription": {"transcript":"मला पापड विकायचे आहेत.","language":"mr","needs_review":true,"mode":"fixture"},
-    "extraction": {"profile_revision":0,"intent":"business_idea","proposed_fields":{"business_type":"papad"},"missing_fields":["price_paise"],"mode":"live"},
+    "extraction": {"mode":"live","proposed_patch":{"product":"पापड","price_paise":5000},"response_text":"कृपया सुचवलेली माहिती तपासा आणि योग्य असल्यास पुष्टी करा.","fallback_reason":null},
     "confirmation_request": {"expected_revision":0,"fields":{"business_type":"papad","price_paise":5000}},
     "confirm_editable_costs": {
       "method": "POST",
@@ -15,10 +15,10 @@
       "request": {
         "expected_revision": 1,
         "fields": {
-          "materials_per_pack_paise": 2500,
-          "packaging_per_pack_paise": 800,
-          "labor_per_pack_paise": 1000,
-          "other_variable_per_pack_paise": 900
+          "materials_paise": 2500,
+          "packaging_paise": 800,
+          "labor_paise": 1000,
+          "other_variable_paise": 900
         }
       }
     },
@@ -50,10 +50,10 @@
         "confirmed_fields": {
           "business_type": "papad",
           "price_paise": 6500,
-          "materials_per_pack_paise": 2500,
-          "packaging_per_pack_paise": 800,
-          "labor_per_pack_paise": 1000,
-          "other_variable_per_pack_paise": 900
+          "materials_paise": 2500,
+          "packaging_paise": 800,
+          "labor_paise": 1000,
+          "other_variable_paise": 900
         }
       }
     },

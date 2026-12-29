@@ -26,6 +26,33 @@ class FounderInfo(BaseModel):
     mode: Literal["live"] = "live"
 
 
+class ConfirmFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=0)
+    fields: dict[str, str | int | bool]
+
+
+class ExtractText(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=4000)
+    profile_revision: int = Field(ge=0)
+
+
+class Extraction(BaseModel):
+    mode: Literal["live", "fixture"]
+    proposed_patch: dict[str, str | int]
+    response_text: str
+    fallback_reason: str | None = None
+
+
+class Transcription(BaseModel):
+    transcript: str
+    language: Literal["mr", "hi", "en"]
+    needs_review: Literal[True] = True
+    mode: Literal["live", "fixture"]
+    fallback_reason: str | None = None
+
+
 class Health(BaseModel):
     status: Literal["ready"]
     synthetic_only: Literal[True] = True

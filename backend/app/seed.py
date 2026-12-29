@@ -26,7 +26,7 @@ def seed(engine, *, reset=False):
             session.flush()
             session.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
             if role == "founder":
-                session.merge(FounderProfile(founder_id=user.id, revision=0))
+                session.merge(FounderProfile(founder_id=user.id, revision=0, confirmed_fields={}))
     return credentials
 
 

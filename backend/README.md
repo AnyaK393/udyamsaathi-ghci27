@@ -42,3 +42,9 @@ python -c 'import json; from app.main import app; from pathlib import Path; Path
 | Groq / Gemini | Neither provider key was present in the session. No calls or charges. Test each with approved synthetic inputs once free account access and terms are verified. |
 | E5 weights | Downloaded 470,641,600 bytes for intfloat/multilingual-e5-small at revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`. Model metadata lists MIT. Local SHA-256 matched the publisher digest `1a55775f53449dac10a2bcbc312469fac40b96d53198c407081a831f81c98477`. The weights are in the ignored local models directory. Tokenizer loading, embedding and retrieval are Phase 3. |
 | Android integration | Requires Ananya’s mobile client, the physical phone and an agreed HTTPS endpoint. The shared Phase 0 tag follows the integrated test. |
+
+## Phase 1 backend (Anushka)
+
+`backend/.env` supplies `GROQ_API_KEY` and `GEMINI_API_KEY` to the backend only. The server reads these keys at request time; restart is not required after changing them. Recording uploads are limited to 5 MB, require the demo acknowledgement, and are not stored. Missing or unavailable providers return a labeled fixture. Gemini receives only the exact approved synthetic Sunita sample; other typed text uses the local labeled extraction template. Confirmed fields are saved with a revision check. Existing demo SQLite databases gain the `confirmed_fields` column when the backend starts.
+
+For the phone check, sign in, record the synthetic Marathi sample, inspect and edit the transcript, confirm the proposed fields, then sign in again and verify the profile revision and values remain. If transcription or extraction displays `नमुना`, that request used a fixture. Do not enter personal identifiers or contact details.

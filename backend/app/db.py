@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import ForeignKey, String, create_engine, event
+from sqlalchemy import ForeignKey, String, create_engine, event, JSON
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -24,6 +24,7 @@ class FounderProfile(Base):
     __tablename__ = "founder_profiles"
     founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
     revision: Mapped[int] = mapped_column(default=0)
+    confirmed_fields: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class LoginSession(Base):

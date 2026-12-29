@@ -7,14 +7,26 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, update, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .db import FounderProfile, LoginSession, User, database, demo_path
-from .schemas import ApiError, ErrorDetail, FounderInfo, Health, Login, SessionInfo
+from .schemas import (
+    ApiError,
+    ConfirmFields,
+    ErrorDetail,
+    Extraction,
+    ExtractText,
+    FounderInfo,
+    Health,
+    Login,
+    SessionInfo,
+    Transcription,
+)
 from .security import token_hash, valid_password
+from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -22,6 +34,8 @@ ERRORS = {
     403: ("FORBIDDEN", "This account cannot perform that action."),
     404: ("NOT_FOUND", "Resource unavailable."),
     405: ("METHOD_NOT_ALLOWED", "Method unavailable."),
+    409: ("STALE_REVISION", "Profile changed. Reload and retry."),
+    413: ("AUDIO_TOO_LARGE", "Recording exceeds the demo limit."),
     422: ("INVALID_INPUT", "Check the request fields."),
     503: ("NOT_READY", "Demo backend is not ready."),
 }
@@ -36,7 +50,10 @@ def error_response(status):
 
 
 def create_app(engine):
-    app = FastAPI(title="UdyamSaathi demo API", version="0.1.0")
+    app = FastAPI(title="UdyamSaathi demo API", version="0.2.0")
+    with engine.begin() as connection:
+        if "founder_profiles" in inspect(connection).get_table_names() and "confirmed_fields" not in {c["name"] for c in inspect(connection).get_columns("founder_profiles")}:
+            connection.execute(text("ALTER TABLE founder_profiles ADD COLUMN confirmed_fields JSON NOT NULL DEFAULT '{}'"))
 
     def db_session():
         with Session(engine) as session:
@@ -101,7 +118,54 @@ def create_app(engine):
         if profile is None:
             raise HTTPException(403)
         return FounderInfo(founder_id=profile.founder_id, profile_revision=profile.revision,
-                          confirmed_fields={})
+                          confirmed_fields=profile.confirmed_fields or {})
+
+    @app.post("/api/v1/founder/confirm", response_model=FounderInfo,
+              responses={s: {"model": ApiError} for s in (401, 403, 409, 422, 503)})
+    def confirm(body: ConfirmFields, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        fields = validate_patch(body.fields)
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if profile.revision != body.expected_revision:
+            raise HTTPException(409)
+        current = dict(profile.confirmed_fields or {})
+        current.update(fields)
+        founder_id = login.user_id
+        next_revision = body.expected_revision + 1
+        result = db.execute(update(FounderProfile).where(FounderProfile.founder_id == founder_id, FounderProfile.revision == body.expected_revision).values(revision=next_revision, confirmed_fields=current))
+        if result.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409)
+        db.commit()
+        return FounderInfo(founder_id=founder_id, profile_revision=next_revision, confirmed_fields=current)
+
+    @app.post("/api/v1/conversation/extract", response_model=Extraction,
+              responses={s: {"model": ApiError} for s in (401, 403, 409, 422, 503)})
+    def conversation_extract(body: ExtractText, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        if profile.revision != body.profile_revision:
+            raise HTTPException(409)
+        return extract(body.text)
+
+    @app.post("/api/v1/voice/transcribe", response_model=Transcription,
+              responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 503)})
+    async def voice_transcribe(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        length = request.headers.get("content-length", "0")
+        if not length.isdecimal():
+            raise HTTPException(422)
+        if int(length) > MAX_BODY_BYTES:
+            raise HTTPException(413)
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > MAX_BODY_BYTES:
+                raise HTTPException(413)
+        return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
 
     return app
 
