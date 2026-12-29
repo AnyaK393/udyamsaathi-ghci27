@@ -2,18 +2,15 @@ import { useState } from "react";
 import { Text, TextInput } from "react-native";
 import { router } from "expo-router";
 import { Button, Page, Card, Feedback, useLabel, green } from "../../ui";
-import { signIn, type SessionClient, type Profile } from "../../services/api";
+import { signIn } from "../../services/api";
 
 import { Business } from "../../Business";
-import { Voice, loadFixture } from "../../Voice";
+import { Voice } from "../../Voice";
 import { keys, display } from "../../services/facts";
-const base = process.env.EXPO_PUBLIC_API_URL?.trim();
+import { base, useFounder } from "../../Founder";
 export default function Home() {
   const t = useLabel();
-  const [profile, set] = useState<Profile | null>(() =>
-    base ? null : loadFixture(),
-  );
-  const [client, connect] = useState<SessionClient | null>(null);
+  const { profile, set, client, connect } = useFounder();
   const [business, openBusiness] = useState(false);
   const [password, change] = useState("");
   const [busy, wait] = useState(false);

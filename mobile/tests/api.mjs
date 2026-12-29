@@ -113,3 +113,37 @@ test('live scenario, response and checklist use authenticated routes',async t=>{
  assert.deepEqual(JSON.parse(calls[3][1].body),{scenario,profile_revision:0})
  assert.deepEqual(JSON.parse(calls[6][1].body),{status:'completed'})
 })
+
+import {pilotExample, fixturePilot, checkPilot, checkSchemes, schemeExamples, creditExample} from '../src/services/capital.ts'
+test('capital fixtures only support the documented pilot',()=>{
+ const result=fixturePilot(pilotExample)
+ assert.equal(result.advance_paise,325000)
+ assert.equal(result.variable_cash_gap_paise,195000)
+ assert.equal(result.remaining_gap_paise,95000)
+ for(const key of Object.keys(pilotExample))assert.throws(()=>fixturePilot({...pilotExample,[key]:1}),/SAMPLE/)
+ assert.throws(()=>checkPilot(result,pilotExample),/PILOT/)
+ assert.throws(()=>checkSchemes(schemeExamples[0],creditExample),/SCHEME/)
+})
+test('capital posts confirmed revision and paise through authenticated session',async t=>{
+ const pilot={...fixturePilot(pilotExample),mode:'live'}
+ const scheme={...schemeExamples[0],mode:'live'}
+ const calls=mock(t,health,login,founder,pilot,scheme,schemeExamples[0])
+ const client=await signIn(base,'demo')
+ assert.deepEqual(checkPilot(await client.pilot(pilotExample,0),pilotExample),pilot)
+ assert.deepEqual(checkSchemes(await client.matchSchemes(creditExample,0),creditExample),[scheme])
+ for(const [i,path,body] of [[3,'business/pilot',pilotExample],[4,'schemes/match',{loan_amount_paise:18000000}]]){
+ const [url,init]=calls[i]
+ assert.equal(String(url),base+'/api/v1/'+path)
+ assert.equal(init.method,'POST')
+ assert.ok(init.headers.Authorization)
+ assert.deepEqual(JSON.parse(init.body),{...body,profile_revision:0})
+ }
+ await assert.rejects(client.matchSchemes(creditExample,0),/MODE/)
+})
+test('reject mismatched amount, unknown sources and invalid money, downgrade undated OPEN',()=>{
+ const row={...schemeExamples[0],mode:'live',availability:'OPEN'}
+ assert.equal(checkSchemes({mode:'live',schemes:[row]},creditExample)[0].availability,'UNVERIFIED')
+ assert.throws(()=>checkSchemes(row,1),/SCHEME/)
+ assert.throws(()=>checkSchemes({...row,source_ids:['unknown']},creditExample),/SCHEME/)
+ assert.throws(()=>checkPilot({...fixturePilot(pilotExample),mode:'live',advance_paise:-1},pilotExample),/PILOT/)
+})

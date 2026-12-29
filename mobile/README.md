@@ -1,9 +1,9 @@
-# UdyamSaathi mobile · Phase 2
+# UdyamSaathi mobile · Phase 3
 
 Use Node 24 LTS and npm. From mobile run `npm ci`, then `npm start -- --lan`.
 On Android, use Expo Go compatible with SDK 58 and scan the QR on the same trusted Wi-Fi. Allow local network access. Marathi is the default. Switch to English in the header.
 
-Without EXPO_PUBLIC_API_URL the sample card is explicitly offline. Capital and Network are placeholders. Under My Docs, test microphone and camera permission prompts, denial and retry through Android settings. Share the sample PDF to a local viewer and check उद्यमसाथी and ₹65. No capture or automatic sending in My Docs. Check TalkBack labels and large text.
+Without EXPO_PUBLIC_API_URL the sample card is explicitly offline. Capital uses fixed offline examples. Network remains a placeholder. Under My Docs, test microphone and camera permission prompts, denial and retry through Android settings. Share the sample PDF to a local viewer and check उद्यमसाथी and ₹65. No capture or automatic sending in My Docs. Check TalkBack labels and large text.
 
 ## Paired test
 
@@ -40,3 +40,10 @@ Anushka needs to confirm payloads against contracts before live sign-off. Routes
 - GET /tasks returns live mode and up to three tasks with id, title, why, timeframe and status. PATCH /tasks/{id} takes status pending or completed. The screen reads tasks back after each update.
 
 For live testing, sign out and sign back in after saving to check the server persisted profile and tasks. Test two devices editing the same revision. A stale confirmation should prompt a fresh sign-in.
+
+## Phase 3 Capital
+With EXPO_PUBLIC_API_URL unset, open Capital and tap Show cash needs. Expect ₹3,250 collected, ₹1,950 remaining variable cash and ₹950 shortfall after ₹1,000 savings. Change quantity to 101. Results must clear and recalculation must request the preset. Reset and retry. Check that the independent ₹1,80,000 credit example shows a potential Kishore match and historical PMEGP, both UNVERIFIED with no verification date. Open the official references with internet access.
+
+For live testing use the paired setup above with Phase 3 routes. Confirm price and savings on Co-Founder. Verify Capital shows those values and lets you copy the confirmed price. Test edits and server failures. Live failures must never show offline cards. Sign out and check Capital requires login.
+
+Phase 0 supplied response examples only. Confirm the provisional request keys in services/capital.ts (PilotInput plus profile_revision) and services/api.ts (loan_amount_paise plus profile_revision) with Anushka. The live scheme response can be a single card or a schemes array with top-level mode live. Both cards require the backend to return both schemes. Missing verification dates display UNVERIFIED.

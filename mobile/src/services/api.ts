@@ -1,3 +1,4 @@
+import type { PilotInput, PilotResult, Scheme } from "./capital";
 export type Profile = {
   fixture_tasks?: string[];
   founder_id: string;
@@ -92,6 +93,17 @@ export async function signIn(base: string, password: string) {
     return {
       profile,
       logout,
+      pilot(input: PilotInput, profile_revision: number) {
+        return post<PilotResult>("business/pilot", {
+          ...input,
+          profile_revision,
+        });
+      },
+      matchSchemes(loan_amount_paise: number, profile_revision: number) {
+        return post<
+          (Scheme & { mode: "live" }) | { mode: "live"; schemes: Scheme[] }
+        >("schemes/match", { loan_amount_paise, profile_revision });
+      },
       analyze(scenario: Fields, profile_revision: number) {
         return post("business/analyze", { scenario, profile_revision });
       },
