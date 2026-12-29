@@ -1,0 +1,56 @@
+"""SQLite storage for the disposable, synthetic demo."""
+import os
+import re
+from pathlib import Path
+from uuid import uuid4
+
+from sqlalchemy import ForeignKey, String, create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
+    username: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+    role: Mapped[str]
+
+
+class FounderProfile(Base):
+    __tablename__ = "founder_profiles"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(default=0)
+
+
+class LoginSession(Base):
+    __tablename__ = "sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[int]
+
+
+def demo_path() -> Path:
+    for key, expected in {"APP_ENV": "demo", "DEMO_SYNTHETIC_ONLY": "true",
+                          "ALLOW_REAL_ID_UPLOADS": "false", "ALLOW_PAID_API": "false"}.items():
+        if os.getenv(key, expected).lower() != expected:
+            raise ValueError(f"{key} must be {expected} for this demo")
+    name = os.getenv("DEMO_DB_NAME", "demo.sqlite3")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+\.sqlite3", name):
+        raise ValueError("DEMO_DB_NAME must be a simple .sqlite3 filename")
+    directory = Path(__file__).resolve().parents[1] / ".local"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    return directory / name
+
+
+def database(path: Path):
+    engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+
+    @event.listens_for(engine, "connect")
+    def enforce_foreign_keys(connection, _record):
+        connection.execute("PRAGMA foreign_keys=ON")
+
+    return engine
