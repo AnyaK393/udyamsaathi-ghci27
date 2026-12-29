@@ -1,0 +1,18 @@
+{
+  "foundation": {
+    "health": {"status":"ready","synthetic_only":true},
+    "login": {"access_token":"example-only","token_type":"bearer","role":"founder","expires_at":"2026-12-29T10:00:00Z","mode":"live"},
+    "founder": {"founder_id":"369c9d0e-7ca0-4def-bd1e-b2a45d437df2","profile_revision":0,"confirmed_fields":{},"mode":"live"},
+    "error": {"error":{"code":"UNAUTHENTICATED","message":"Sign in with valid demo credentials.","retryable":false},"request_id":"36c2acfb-d524-4854-913f-64a86a9d2a65"}
+  },
+  "proposed_for_mobile_review": {
+    "transcription": {"transcript":"मला पापड विकायचे आहेत.","language":"mr","needs_review":true,"mode":"fixture"},
+    "extraction": {"profile_revision":0,"intent":"business_idea","proposed_fields":{"business_type":"papad"},"missing_fields":["price_paise"],"mode":"live"},
+    "confirmation_request": {"expected_revision":0,"fields":{"business_type":"papad","price_paise":5000}},
+    "partial_business_card": {"mode":"live","profile_revision":1,"currency":"INR","price_paise":5000,"unit_variable_cost_paise":5200,"unit_contribution_paise":-200,"monthly_contribution_paise":null,"break_even_units":null,"warnings":["NEGATIVE_UNIT_CONTRIBUTION"],"next_question":"दर महिन्याला किती पाकिटे विकण्याचा अंदाज आहे?"},
+    "pilot": {"mode":"live","advance_paise":325000,"variable_cash_gap_paise":195000,"allocated_savings_paise":100000,"remaining_gap_paise":95000},
+    "scheme": {"scheme_id":"PMMY_KISHORE","eligibility":"MATCH","availability":"UNVERIFIED","source_ids":["G1"],"last_verified_at":null,"rule_version":"draft","missing_checks":["lender-specific criteria","current availability"],"mode":"fixture"},
+    "document_scan": {"scan_id":"f6c51bb2-ce20-44fc-b08c-bb3d9a148de4","confirmation_state":"proposed","masked_reference":"XXXX XXXX 1234","mode":"live"},
+    "network_request": {"intro_id":"980c6a7a-ac07-4a7c-85da-442faf6219a7","status":"PENDING","can_handoff":false,"mode":"live"}
+  }
+}
