@@ -2,12 +2,17 @@ import { useState } from "react";
 import { Text, TextInput } from "react-native";
 import { router } from "expo-router";
 import { Button, Page, Card, Feedback, useLabel, green } from "../../ui";
-import { checkFounder, fixture, type Profile } from "../../services/api";
+import { signIn, type SessionClient, type Profile } from "../../services/api";
 
+import { Voice, loadFixture } from "../../Voice";
+import { keys, display } from "../../services/facts";
 const base = process.env.EXPO_PUBLIC_API_URL?.trim();
 export default function Home() {
   const t = useLabel();
-  const [profile, set] = useState<Profile | null>(base ? null : fixture);
+  const [profile, set] = useState<Profile | null>(() =>
+    base ? null : loadFixture(),
+  );
+  const [client, connect] = useState<SessionClient | null>(null);
   const [password, change] = useState("");
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -18,7 +23,14 @@ export default function Home() {
     set(null);
     change("");
     try {
-      set(await checkFounder(base, password));
+      if (client) {
+        connect(null);
+        await client.logout();
+        return;
+      }
+      const session = await signIn(base, password);
+      connect(session);
+      set(session.profile);
     } catch (e) {
       fail(e instanceof Error ? e.message : "NETWORK");
     } finally {
@@ -37,10 +49,7 @@ export default function Home() {
           <>
             <Text>
               {profile.mode === "live"
-                ? t(
-                    "सर्व्हर तयार · लॉगिन यशस्वी · सत्र बंद",
-                    "Health ready · signed in · signed out",
-                  )
+                ? t("सर्व्हर तयार · लॉगिन यशस्वी", "Health ready · signed in")
                 : t("नमुना प्रोफाइल", "Sample profile")}
             </Text>
             <Text style={{ fontSize: 18 }}>
@@ -54,15 +63,31 @@ export default function Home() {
                 )}
               </Text>
             ) : (
-              Object.entries(profile.confirmed_fields).map(([key, v]) => (
-                <Text key={key}>
-                  {key}: {String(v)}
-                </Text>
-              ))
+              keys.map((key, i) => {
+                const value = display(key, profile.confirmed_fields[key]);
+                return (
+                  value && (
+                    <Text key={key}>
+                      {
+                        [
+                          t("उत्पादन", "Product"),
+                          t("बचत", "Savings"),
+                          t("किंमत", "Price"),
+                        ][i]
+                      }{" "}
+                      · {i ? "₹" : ""}
+                      {value}
+                    </Text>
+                  )
+                );
+              })
             )}
           </>
         )}
-        {base && (
+        {client && (
+          <Button light title={t("बाहेर पडा", "Sign out")} onPress={run} />
+        )}
+        {base && !client && (
           <>
             <Text>{base}</Text>
             <Text>{t("सुनीताचा डेमो पासवर्ड", "Sunita’s demo password")}</Text>
@@ -105,6 +130,7 @@ export default function Home() {
           </>
         )}
       </Card>
+      {profile && <Voice client={client} profile={profile} save={set} />}
       <Button
         light
         title={t("ओळखी पहा", "Open Network")}

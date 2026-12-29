@@ -23,7 +23,7 @@ export const fixture: Profile = {
   mode: "fixture",
 };
 
-export async function checkFounder(base: string, password: string) {
+export async function signIn(base: string, password: string) {
   const url = new URL(base);
   if (
     url.protocol !== "https:" ||
@@ -42,6 +42,7 @@ export async function checkFounder(base: string, password: string) {
         signal: controller.signal,
       });
       if (!res.ok) {
+        if (res.status === 409) throw Error("STALE");
         const body: ApiError = await res.json();
         throw Error(body.error.code);
       }
@@ -66,21 +67,101 @@ export async function checkFounder(base: string, password: string) {
   )
     throw Error("SESSION");
   const headers = { Authorization: "Bearer " + session.access_token };
-  // One-shot diagnostic. Never persist a demo session on a shared phone.
-  try {
-    const p = await request<Profile>("/api/v1/founder", { headers });
-    if (
-      p.mode !== "live" ||
-      !p.founder_id ||
-      !Number.isSafeInteger(p.profile_revision) ||
-      p.profile_revision < 0 ||
-      !p.confirmed_fields ||
-      typeof p.confirmed_fields !== "object" ||
-      Array.isArray(p.confirmed_fields)
-    )
-      throw Error("PROFILE");
-    return p;
-  } finally {
-    await request("/api/v1/auth/session", { method: "DELETE", headers });
+  const logout = () =>
+    request<void>("/api/v1/auth/session", { method: "DELETE", headers });
+  async function post<T extends { mode: string }>(
+    path: string,
+    data: object,
+  ): Promise<T> {
+    const form = data instanceof FormData;
+    const result = await request<T>("/api/v1/" + path, {
+      method: "POST",
+      headers: form
+        ? headers
+        : { ...headers, "Content-Type": "application/json" },
+      body: form ? data : JSON.stringify(data),
+    });
+    if (result.mode !== "live") throw Error("MODE");
+    return result;
   }
+  try {
+    const profile = validate(
+      await request<Profile>("/api/v1/founder", { headers }),
+    );
+    return {
+      profile,
+      logout,
+      async transcribe(uri: string, language: string) {
+        const form = new FormData();
+        form.append("audio", {
+          uri,
+          name: "idea.m4a",
+          type: "audio/mp4",
+        } as unknown as Blob);
+        form.append("language", language);
+        form.append("demo_acknowledged", "true");
+        const result = await post<{ mode: string; transcript: string }>(
+          "voice/transcribe",
+          form,
+        );
+        if (typeof result.transcript !== "string" || !result.transcript.trim())
+          throw Error("TRANSCRIPT");
+        return result.transcript;
+      },
+      async extract(text: string, profile_revision: number) {
+        const result = await post<{
+          mode: string;
+          proposed_patch: Fields;
+          response_text: string;
+        }>("conversation/extract", { text, profile_revision });
+        const patch = result.proposed_patch;
+        if (
+          !patch ||
+          typeof patch !== "object" ||
+          Array.isArray(patch) ||
+          typeof result.response_text !== "string" ||
+          !result.response_text.trim()
+        )
+          throw Error("PATCH");
+        return result;
+      },
+      async confirm(fields: Fields, expected_revision: number) {
+        const next = validate(
+          await post<Profile>("founder/confirm", { fields, expected_revision }),
+        );
+        if (
+          next.founder_id !== profile.founder_id ||
+          next.profile_revision <= expected_revision ||
+          Object.entries(fields).some(
+            ([k, v]) => next.confirmed_fields[k] !== v,
+          )
+        )
+          throw Error("PROFILE");
+        return next;
+      },
+    };
+  } catch (error) {
+    await logout();
+    throw error;
+  }
+}
+export type SessionClient = Awaited<ReturnType<typeof signIn>>;
+export type Fields = Record<string, string | number>;
+export async function checkFounder(base: string, password: string) {
+  const client = await signIn(base, password);
+  await client.logout();
+  return client.profile;
+}
+function validate(p: Profile) {
+  if (
+    p.mode !== "live" ||
+    !p.founder_id ||
+    !Number.isSafeInteger(p.profile_revision) ||
+    p.profile_revision < 0 ||
+    !p.confirmed_fields ||
+    typeof p.confirmed_fields !== "object" ||
+    Array.isArray(p.confirmed_fields)
+  )
+    throw Error("PROFILE");
+  return p;
 }
