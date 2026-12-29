@@ -5,7 +5,7 @@ import secrets
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .db import Base, FounderProfile, FounderTask, LoginSession, User, database, demo_path
+from .db import Base, DocumentPack, DocumentScan, FounderProfile, FounderTask, LoginSession, User, database, demo_path
 from .security import hash_password
 
 
@@ -27,6 +27,8 @@ def seed(engine, *, reset=False):
             session.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
             if role == "founder":
                 session.execute(delete(FounderTask).where(FounderTask.founder_id == user.id))
+                session.execute(delete(DocumentPack).where(DocumentPack.founder_id == user.id))
+                session.execute(delete(DocumentScan).where(DocumentScan.founder_id == user.id))
                 session.merge(FounderProfile(founder_id=user.id, revision=0, confirmed_fields={}))
     return credentials
 
@@ -34,7 +36,7 @@ def seed(engine, *, reset=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reset", action="store_true",
-                        help="Rotate the two demo passwords and clear their sessions/profile progress")
+                        help="Rotate passwords and clear sessions, founder profile, tasks, and documents")
     credentials = seed(database(demo_path()), reset=parser.parse_args().reset)
     if not credentials:
         print("Demo already seeded. Use --reset to rotate its credentials.")

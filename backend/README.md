@@ -58,3 +58,7 @@ For the phone check, sign in, record the synthetic Marathi sample, inspect and e
 The pilot route calculates only hypothetical confirmed-order cash needs. It never allocates savings automatically and rejects an allocation above confirmed savings. The scheme route uses the reviewed DFS MUDRA amount bands in `knowledge/capital_rules.json`. `MATCH` means an amount-band match only; Tarun Plus needs proof of prior Tarun repayment. Every availability stays `UNVERIFIED` until a separate manual status check. PMEGP is an information card with `NEEDS_INFO`. The mobile card labels `reviewed_card_fallback` retrieval.
 
 The source manifest is in `knowledge/source_manifest.json`. Local E5/Chroma retrieval is not active: the stored weights lack tokenizer/config files and those runtime packages are absent. The reviewed cards are the documented fallback; no live scraping or application-status claim occurs.
+
+## Phase 4 document backend
+
+The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes. The mobile handoff is in `docs/phase4-mobile-handoff.md`.

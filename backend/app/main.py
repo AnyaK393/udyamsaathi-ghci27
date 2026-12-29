@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .db import FounderProfile, FounderTask, LoginSession, User, database, demo_path
+from .db import DocumentPack, DocumentScan, FounderProfile, FounderTask, LoginSession, User, database, demo_path
 from .schemas import (
     ApiError,
     ConfirmFields,
@@ -29,11 +29,13 @@ from .schemas import (
     TaskUpdate,
     PilotInput,
     SchemeQuery,
+    DocumentConfirm,
 )
 from .security import token_hash, valid_password
 from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
+from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, parse_upload as parse_image_upload, render_pdf, scan_image, signature
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -42,7 +44,7 @@ ERRORS = {
     404: ("NOT_FOUND", "Resource unavailable."),
     405: ("METHOD_NOT_ALLOWED", "Method unavailable."),
     409: ("STALE_REVISION", "Profile changed. Reload and retry."),
-    413: ("AUDIO_TOO_LARGE", "Recording exceeds the demo limit."),
+    413: ("AUDIO_TOO_LARGE", "Upload exceeds the demo limit."),
     422: ("INVALID_INPUT", "Check the request fields."),
     503: ("NOT_READY", "Demo backend is not ready."),
 }
@@ -57,12 +59,14 @@ def error_response(status):
 
 
 def create_app(engine):
-    app = FastAPI(title="UdyamSaathi demo API", version="0.2.0")
+    app = FastAPI(title="UdyamSaathi demo API", version="0.4.0")
     with engine.begin() as connection:
         if "founder_profiles" in inspect(connection).get_table_names() and "confirmed_fields" not in {c["name"] for c in inspect(connection).get_columns("founder_profiles")}:
             connection.execute(text("ALTER TABLE founder_profiles ADD COLUMN confirmed_fields JSON NOT NULL DEFAULT '{}'"))
 
     FounderTask.__table__.create(engine, checkfirst=True)
+    DocumentScan.__table__.create(engine, checkfirst=True)
+    DocumentPack.__table__.create(engine, checkfirst=True)
 
     def db_session():
         with Session(engine) as session:
@@ -237,6 +241,71 @@ def create_app(engine):
         if profile.revision != body.profile_revision:
             raise HTTPException(409)
         return schemes(body.loan_amount_paise)
+
+    @app.post("/api/v1/documents/scan")
+    async def document_scan(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > MAX_IMAGE_BODY_BYTES:
+                raise HTTPException(413)
+        image, kind = parse_image_upload(body, request.headers.get("content-type", ""))
+        proposal = scan_image(image, kind)
+        scan = DocumentScan(founder_id=login.user_id, document_type=kind,
+                            proposed_fields=proposal['proposed_fields'], confirmed_fields={})
+        db.add(scan)
+        db.commit()
+        return {"scan_id": scan.id, **proposal}
+
+    @app.get("/api/v1/documents")
+    def documents(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        rows = db.scalars(select(DocumentScan).where(DocumentScan.founder_id == login.user_id)).all()
+        return {"mode": "live", "documents": [{"scan_id": row.id, "document_type": row.document_type,
+                "confirmation_state": row.status, "masked_reference": (row.confirmed_fields if row.status == 'confirmed' else row.proposed_fields).get('masked_reference'),
+                "fields": row.confirmed_fields if row.status == 'confirmed' else row.proposed_fields} for row in rows]}
+
+    @app.post("/api/v1/documents/{scan_id}/confirm")
+    def confirm_document(scan_id: str, body: DocumentConfirm, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        scan = db.get(DocumentScan, scan_id)
+        if scan is None or scan.founder_id != login.user_id:
+            raise HTTPException(404)
+        if scan.status != 'proposed':
+            raise HTTPException(409)
+        scan.confirmed_fields = approved_fields(scan.document_type, body.fields)
+        scan.status = 'confirmed'
+        db.commit()
+        return {"mode": "live", "scan_id": scan.id, "confirmation_state": scan.status,
+                "masked_reference": scan.confirmed_fields.get('masked_reference'), "fields": scan.confirmed_fields}
+
+    @app.post("/api/v1/documents/packs")
+    def create_pack(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        scans = db.scalars(select(DocumentScan).where(DocumentScan.founder_id == login.user_id)).all()
+        pack = DocumentPack(founder_id=login.user_id, profile_revision=profile.revision,
+                            document_signature=signature(profile, scans))
+        db.add(pack)
+        db.commit()
+        return {"mode": "live", "pack_id": pack.id, "profile_revision": profile.revision,
+                "download_path": f"/api/v1/documents/packs/{pack.id}/download"}
+
+    @app.get("/api/v1/documents/packs/{pack_id}/download")
+    def download_pack(pack_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        pack = db.get(DocumentPack, pack_id)
+        if pack is None or pack.founder_id != login.user_id:
+            raise HTTPException(404)
+        profile = db.get(FounderProfile, login.user_id)
+        scans = db.scalars(select(DocumentScan).where(DocumentScan.founder_id == login.user_id)).all()
+        if profile.revision != pack.profile_revision or signature(profile, scans) != pack.document_signature:
+            raise HTTPException(409)
+        return Response(render_pdf(profile, scans), media_type='application/pdf',
+                        headers={'Content-Disposition': 'attachment; filename="founder-readiness-pack.pdf"',
+                                 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
     return app
 

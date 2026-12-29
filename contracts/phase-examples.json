@@ -150,10 +150,15 @@
       "retrieval_mode": "reviewed_card_fallback"
     },
     "document_scan": {
+      "mode": "live",
       "scan_id": "f6c51bb2-ce20-44fc-b08c-bb3d9a148de4",
+      "document_type": "aadhaar",
       "confirmation_state": "proposed",
+      "proposed_fields": {
+        "masked_reference": "XXXX XXXX 1234"
+      },
       "masked_reference": "XXXX XXXX 1234",
-      "mode": "live"
+      "needs_review": true
     },
     "network_request": {
       "intro_id": "980c6a7a-ac07-4a7c-85da-442faf6219a7",
@@ -204,6 +209,21 @@
           "status": "pending"
         }
       ]
+    },
+    "document_confirm": {
+      "mode": "live",
+      "scan_id": "f6c51bb2-ce20-44fc-b08c-bb3d9a148de4",
+      "confirmation_state": "confirmed",
+      "masked_reference": "XXXX XXXX 1234",
+      "fields": {
+        "masked_reference": "XXXX XXXX 1234"
+      }
+    },
+    "document_pack": {
+      "mode": "live",
+      "pack_id": "1b1a8f3b-d4da-4b80-9dfb-f7619f132835",
+      "profile_revision": 3,
+      "download_path": "/api/v1/documents/packs/1b1a8f3b-d4da-4b80-9dfb-f7619f132835/download"
     }
   }
 }

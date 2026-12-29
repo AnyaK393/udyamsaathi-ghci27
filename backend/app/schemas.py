@@ -102,3 +102,8 @@ class SchemeQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
     profile_revision: int = Field(ge=0)
     loan_amount_paise: StrictInt
+
+
+class DocumentConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fields: dict[str, str | int]
