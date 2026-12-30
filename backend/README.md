@@ -11,13 +11,13 @@ python -m app.seed
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-The first seed prints a separate randomly generated password for each demo actor. Keep these local. Running the seed again preserves existing accounts and sessions and prints passwords only for newly added demo accounts. For a deliberate reset, stop the server and run `python -m app.seed --reset`. This rotates all demo passwords and clears sessions, founder state, documents and introductions. To rehearse on a separate database, export `DEMO_DB_NAME=rehearsal.sqlite3` before running both seed and server. Settings in `.env.example` document process environment variables. Defaults work without an env file.
+Sunita (`sunita`) and the packaging supplier (`supplier`) both use `demo123`. Other directory accounts receive random passwords printed on first seed. Run `python -m app.seed` again to update existing Sunita and supplier accounts; this revokes their sessions but preserves founder data. For a deliberate reset, stop the server and run `python -m app.seed --reset`. This clears sessions, founder state, documents and introductions. To rehearse on a separate database, export `DEMO_DB_NAME=rehearsal.sqlite3` before running both seed and server. Settings in `.env.example` document process environment variables. Defaults work without an env file.
 
 ## Ananya’s first integration check
 
 1. From the laptop visit `http://127.0.0.1:8000/docs`. Public `GET /health` returns 200 when seeded. An uninitialized database returns 503.
 2. On the phone configure the app with the team’s access-restricted HTTPS endpoint to this backend. Authenticate over HTTPS. Localhost on Android refers to the phone.
-3. Send `POST /api/v1/auth/login` with Sunita’s username and the generated password. Save the bearer token in device secure storage. Pass it as `Authorization: Bearer <token>` on `GET /api/v1/founder`. Expect revision zero and empty confirmed fields. A supplier session gets 403. Tokens expire after one hour. `DELETE /api/v1/auth/session` logs out.
+3. Send `POST /api/v1/auth/login` with `sunita` and `demo123`. Save the bearer token in device secure storage. Pass it as `Authorization: Bearer <token>` on `GET /api/v1/founder`. Expect revision zero and empty confirmed fields. A supplier session gets 403. Tokens expire after one hour. `DELETE /api/v1/auth/session` logs out.
 4. Review the static OpenAPI export and example JSON together. The foundation group is implemented. The later-phase examples are proposed shapes for mobile mocks. A working backend operation returns `mode=live` even on synthetic data. A replay uses `mode=fixture`. Login tokens in examples are placeholders. The public health path is unversioned.
 
 Keep an HTTPS tunnel private to the two testers, with access and rate limits on the tunnel or proxy. Stop it after the check. No provider keys belong on either phone.

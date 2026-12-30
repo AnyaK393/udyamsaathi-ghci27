@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.db import LoginSession, database, demo_path
+from app.db import LoginSession, User, database, demo_path
 from app.main import create_app
-from app.security import token_hash
+from app.security import hash_password, token_hash
 from app.seed import seed
 
 
@@ -72,8 +72,22 @@ def test_expired_session_and_seed_reset(setup):
     rotated = seed(engine, reset=True)
     assert client.get("/api/v1/founder", headers=supplier).status_code == 401
     response = client.post("/api/v1/auth/login", json={"username": "sunita", "password": passwords["sunita"]})
-    assert response.status_code == 401
+    assert response.status_code == 200
     sign_in(client, rotated, "sunita")
+
+
+def test_seed_updates_existing_demo_passwords_without_clearing_profile(setup):
+    client, engine, passwords = setup
+    assert passwords["sunita"] == passwords["supplier"] == "demo123"
+    founder = sign_in(client, passwords, "sunita")
+    with Session(engine) as db, db.begin():
+        for username in ("sunita", "supplier"):
+            db.query(User).filter_by(username=username).one().password_hash = hash_password("old-password")
+    assert seed(engine) == {"sunita": "demo123", "supplier": "demo123"}
+    assert client.get("/api/v1/founder", headers=founder).status_code == 401
+    assert client.get("/api/v1/founder", headers=sign_in(client, passwords, "sunita")).status_code == 200
+    sign_in(client, passwords, "supplier")
+    assert seed(engine) == {}
 
 
 @pytest.mark.parametrize(("key", "value"), [
