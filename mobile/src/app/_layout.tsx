@@ -7,7 +7,6 @@ export default function Root() {
     <Language.Provider value={{ en, toggle: () => set(!en) }}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="network" />
       </Stack>
     </Language.Provider>
   );

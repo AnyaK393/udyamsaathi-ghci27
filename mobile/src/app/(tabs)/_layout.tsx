@@ -11,7 +11,7 @@ export default function Layout() {
           tabBarActiveTintColor: green,
           tabBarInactiveTintColor: "#494e4a",
           tabBarIconStyle: { display: "none" },
-          tabBarLabelStyle: { fontSize: 14, fontWeight: "600", marginTop: 14 },
+          tabBarLabelStyle: { fontSize: 14, fontWeight: "600", marginTop: 10 },
           tabBarStyle: { minHeight: 62 },
         }}
       >
@@ -25,8 +25,9 @@ export default function Layout() {
         />
         <Tabs.Screen
           name="documents"
-          options={{ title: t("माझी कागदपत्रे", "My Docs") }}
+          options={{ title: t("कागदपत्रे", "My Docs") }}
         />
+        <Tabs.Screen name="network" options={{ title: t("ओळखी", "Network") }} />
       </Tabs>
     </FounderProvider>
   );

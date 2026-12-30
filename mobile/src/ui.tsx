@@ -23,6 +23,7 @@ export function Page({ children }: { children: ReactNode }) {
       style={{ flex: 1, backgroundColor: "#f7f5ee" }}
     >
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 48 }}
       >
@@ -47,22 +48,27 @@ export function Page({ children }: { children: ReactNode }) {
 export function Button({
   title,
   onPress,
+  label,
   light = false,
   disabled = false,
 }: {
   title: string;
   onPress: () => void;
+  label?: string;
   light?: boolean;
   disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label ?? title}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
         backgroundColor: light ? "#dcece4" : green,
         opacity: disabled || pressed ? 0.55 : 1,
+        minWidth: 50,
         minHeight: 50,
         padding: 13,
         borderRadius: 14,
@@ -112,10 +118,15 @@ export function Feedback({ busy, error }: { busy: boolean; error: string }) {
   const t = useLabel();
   if (busy)
     return (
-      <ActivityIndicator
-        accessibilityLabel={t("तपासत आहे", "Checking")}
-        color={green}
-      />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <ActivityIndicator color={green} accessible={false} />
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: green, fontSize: 16 }}
+        >
+          {t("कृपया थांबा…", "Please wait…")}
+        </Text>
+      </View>
     );
   return error ? (
     <Text

@@ -147,3 +147,32 @@ test('reject mismatched amount, unknown sources and invalid money, downgrade und
  assert.throws(()=>checkSchemes({...row,source_ids:['unknown']},creditExample),/SCHEME/)
  assert.throws(()=>checkPilot({...fixturePilot(pilotExample),mode:'live',advance_paise:-1},pilotExample),/PILOT/)
 })
+
+test('document review and fresh PDF use the founder session', async t=>{
+ const scan={scan_id:'s',document_type:'aadhaar',confirmation_state:'proposed',proposed_fields:{},mode:'live'}
+ const fields={masked_reference:'XXXX XXXX 9012'}
+ const pack={pack_id:'p',profile_revision:founder.profile_revision,mode:'live'}
+ const calls=mock(t,health,login,founder,{mode:'live',documents:[]},scan,
+   {...scan,confirmation_state:'confirmed',fields},pack,
+   new Response('%PDF-demo',{headers:{'Content-Type':'application/pdf'}}))
+ const client=await signIn(base,'demo')
+ assert.deepEqual(await client.documents(),[])
+ const row=await client.scan('aadhaar',new Blob(['demo']))
+ const form=calls[4][1].body
+ assert.equal(form.get('document_type'),'aadhaar')
+ assert.equal(form.get('demo_acknowledged'),'true')
+ assert.equal(form.get('image').size,4)
+ await client.confirmDocument(row,fields)
+ assert.deepEqual(JSON.parse(calls[5][1].body),{fields})
+ assert.equal(new TextDecoder().decode(await client.readinessPack(founder.profile_revision)),'%PDF-demo')
+ assert.equal(calls[7][0],base+'/api/v1/documents/packs/p/download')
+ for(const [,init] of calls.slice(3))assert.equal(init.headers.Authorization,'Bearer '+login.access_token)
+})
+
+test('reject stale profile, changed scans and non-PDF bytes',async t=>{
+ const pack={pack_id:'p',profile_revision:founder.profile_revision,mode:'live'}
+ mock(t,health,login,founder,{...pack,profile_revision:999},pack,new Response(null,{status:409}),
+   pack,new Response('bad',{headers:{'Content-Type':'application/pdf'}}))
+ const client=await signIn(base,'demo')
+ for(const code of [/STALE/,/STALE/,/PDF/])await assert.rejects(client.readinessPack(founder.profile_revision),code)
+})
