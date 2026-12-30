@@ -1,4 +1,49 @@
 import type { PilotInput, PilotResult, Scheme } from "./capital";
+export type NetworkProfile = {
+  id: string;
+  role: "supplier" | "mentor";
+  status?: "pending" | "accepted" | "declined";
+};
+
+export const demoDirectory: NetworkProfile[] = [
+  { id: "demo-packaging", role: "supplier" },
+  { id: "demo-business", role: "mentor" },
+];
+
+export function directoryProfiles(data: { mode: string; profiles: unknown[] }) {
+  if (data.mode !== "live" || !Array.isArray(data.profiles))
+    throw Error("DIRECTORY");
+  const profiles: NetworkProfile[] = [];
+  const seen = new Set<string>();
+  for (const item of data.profiles) {
+    if (!item || typeof item !== "object") continue;
+    const { id, role, opted_in, status } = item as Record<string, unknown>;
+    if (
+      opted_in !== true ||
+      typeof id !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(id) ||
+      seen.has(id) ||
+      (role !== "supplier" && role !== "mentor")
+    )
+      continue;
+    seen.add(id);
+    if (status === "pending" || status === "accepted" || status === "declined")
+      profiles.push({ id, role, status });
+    else profiles.push({ id, role });
+  }
+  return profiles;
+}
+
+export function whatsappDraft(
+  message: string,
+  consent: boolean,
+  approved: boolean,
+) {
+  if (consent !== true || approved !== true || !message.trim())
+    throw Error("CONSENT");
+  return "whatsapp://send?text=" + encodeURIComponent(message);
+}
+
 export type DocumentKind = "aadhaar" | "pan" | "utility" | "quotation";
 export type Scan = {
   scan_id: string;
@@ -119,6 +164,31 @@ export async function signIn(base: string, password: string) {
     return {
       profile,
       logout,
+      async directory() {
+        return directoryProfiles(
+          await request<{ mode: string; profiles: unknown[] }>(
+            "/api/v1/network/directory",
+            { headers },
+          ),
+        );
+      },
+      async requestIntroduction(id: string, consent: boolean) {
+        if (consent !== true || !/^[a-zA-Z0-9_-]{1,80}$/.test(id))
+          throw Error("CONSENT");
+        const result = await post<{
+          mode: string;
+          status: string;
+          profile_id?: string;
+        }>("network/connect", { profile_id: id, consent: true });
+        if (
+          (result.profile_id !== undefined && result.profile_id !== id) ||
+          (result.status !== "pending" &&
+            result.status !== "accepted" &&
+            result.status !== "declined")
+        )
+          throw Error("INTRODUCTION");
+        return result.status;
+      },
       async documents() {
         const data = await request<{ mode: string; documents: Scan[] }>(
           "/api/v1/documents",
