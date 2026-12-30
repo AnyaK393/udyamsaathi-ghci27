@@ -7,12 +7,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update, inspect, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import select, update, inspect, text, or_
+from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .db import DocumentPack, DocumentScan, FounderProfile, FounderTask, LoginSession, User, database, demo_path
+from .db import DocumentPack, DocumentScan, FounderProfile, FounderTask, Introduction, NetworkProfile, Notification, LoginSession, User, database, demo_path
 from .schemas import (
     ApiError,
     ConfirmFields,
@@ -30,12 +30,16 @@ from .schemas import (
     PilotInput,
     SchemeQuery,
     DocumentConfirm,
+    IntroRequest,
+    IntroDecision,
+    NetworkOptIn,
 )
 from .security import token_hash, valid_password
 from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, parse_upload as parse_image_upload, render_pdf, scan_image, signature
+from .network import CONSENT_VERSION, allowed_match, handoff_url, phone_for, public_intro, visible_profile
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -44,7 +48,8 @@ ERRORS = {
     404: ("NOT_FOUND", "Resource unavailable."),
     405: ("METHOD_NOT_ALLOWED", "Method unavailable."),
     409: ("STALE_REVISION", "Profile changed. Reload and retry."),
-    413: ("AUDIO_TOO_LARGE", "Upload exceeds the demo limit."),
+    413: ("UPLOAD_TOO_LARGE", "Upload exceeds the demo limit."),
+    429: ("RATE_LIMITED", "Too many introduction requests."),
     422: ("INVALID_INPUT", "Check the request fields."),
     503: ("NOT_READY", "Demo backend is not ready."),
 }
@@ -59,7 +64,7 @@ def error_response(status):
 
 
 def create_app(engine):
-    app = FastAPI(title="UdyamSaathi demo API", version="0.4.0")
+    app = FastAPI(title="UdyamSaathi demo API", version="0.5.0")
     with engine.begin() as connection:
         if "founder_profiles" in inspect(connection).get_table_names() and "confirmed_fields" not in {c["name"] for c in inspect(connection).get_columns("founder_profiles")}:
             connection.execute(text("ALTER TABLE founder_profiles ADD COLUMN confirmed_fields JSON NOT NULL DEFAULT '{}'"))
@@ -67,6 +72,9 @@ def create_app(engine):
     FounderTask.__table__.create(engine, checkfirst=True)
     DocumentScan.__table__.create(engine, checkfirst=True)
     DocumentPack.__table__.create(engine, checkfirst=True)
+    NetworkProfile.__table__.create(engine, checkfirst=True)
+    Introduction.__table__.create(engine, checkfirst=True)
+    Notification.__table__.create(engine, checkfirst=True)
 
     def db_session():
         with Session(engine) as session:
@@ -320,6 +328,160 @@ def create_app(engine):
         return Response(render_pdf(profile, scans), media_type='application/pdf',
                         headers={'Content-Disposition': 'attachment; filename="founder-readiness-pack.pdf"',
                                  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+
+    def active_intro(db, intro_id, user_id):
+        intro = db.get(Introduction, intro_id)
+        if intro is None or user_id not in (intro.sender_id, intro.recipient_id):
+            raise HTTPException(404)
+        if intro.status == 'PENDING' and intro.expires_at <= int(time.time()):
+            intro.status = 'EXPIRED'
+            intro.updated_at = int(time.time())
+            db.commit()
+        return intro
+
+    def may_handoff(db, intro):
+        if intro.status != 'ACCEPTED' or not intro.recipient_consent_at:
+            return False
+        sender = db.get(NetworkProfile, intro.sender_id)
+        recipient = db.get(NetworkProfile, intro.recipient_id)
+        return bool(sender and recipient and sender.opted_in and recipient.opted_in
+                    and not sender.blocked and not recipient.blocked
+                    and phone_for(db.get(User, intro.sender_id)) and phone_for(db.get(User, intro.recipient_id)))
+
+    @app.get("/api/v1/network/profiles")
+    def network_profiles(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        founder = db.get(NetworkProfile, login.user_id)
+        if founder is None or founder.role != 'founder':
+            raise HTTPException(403)
+        rows = db.scalars(select(NetworkProfile)).all()
+        return {"mode": "live", "profiles": [visible_profile(row) for row in rows if allowed_match(founder, row)]}
+
+    @app.patch("/api/v1/network/me")
+    def network_opt_in(body: NetworkOptIn, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(NetworkProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        profile.opted_in = body.opted_in
+        if not body.opted_in:
+            now = int(time.time())
+            active = db.scalars(select(Introduction).where(
+                or_(Introduction.sender_id == login.user_id, Introduction.recipient_id == login.user_id),
+                Introduction.status.in_(('PENDING', 'ACCEPTED')))).all()
+            for intro in active:
+                intro.status = ('REVOKED' if intro.status == 'ACCEPTED' else
+                                'CANCELLED' if login.user_id == intro.sender_id else 'DECLINED')
+                intro.updated_at = now
+                other = intro.recipient_id if login.user_id == intro.sender_id else intro.sender_id
+                db.add(Notification(user_id=other, intro_id=intro.id, event=intro.status, created_at=now))
+        db.commit()
+        return {"mode": "live", "opted_in": profile.opted_in}
+
+    @app.post("/api/v1/network/requests")
+    def request_intro(body: IntroRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        sender = db.get(NetworkProfile, login.user_id)
+        target_id = str(body.recipient_id)
+        target = db.get(NetworkProfile, target_id)
+        if sender is None or sender.role != 'founder' or not sender.opted_in or not target or not allowed_match(sender, target):
+            raise HTTPException(403)
+        existing = db.scalar(select(Introduction).where(Introduction.sender_id == login.user_id,
+                            Introduction.recipient_id == target_id, Introduction.status == 'PENDING'))
+        if existing:
+            existing = active_intro(db, existing.id, login.user_id)
+            if existing.status == 'PENDING':
+                return {"mode": "live", **public_intro(existing)}
+        accepted = db.scalar(select(Introduction).where(Introduction.sender_id == login.user_id,
+                             Introduction.recipient_id == target_id, Introduction.status == 'ACCEPTED'))
+        if accepted:
+            return {"mode": "live", **public_intro(accepted, may_handoff(db, accepted))}
+        now = int(time.time())
+        recent = db.scalars(select(Introduction).where(Introduction.sender_id == login.user_id,
+                            Introduction.sender_consent_at > now - 86400)).all()
+        if len(recent) >= 5:
+            raise HTTPException(429)
+        intro = Introduction(sender_id=login.user_id, recipient_id=target_id, purpose=body.purpose, consent_version=CONSENT_VERSION,
+                             status='PENDING', sender_consent_at=now, recipient_consent_at=None,
+                             updated_at=now, expires_at=now + 72 * 3600)
+        try:
+            db.add(intro)
+            db.flush()
+            db.add(Notification(user_id=target_id, intro_id=intro.id, event='NEW_REQUEST', created_at=now))
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409)
+        return {"mode": "live", **public_intro(intro)}
+
+    @app.get("/api/v1/network/requests")
+    def list_intros(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        rows = db.scalars(select(Introduction).where(or_(Introduction.sender_id == login.user_id,
+                           Introduction.recipient_id == login.user_id))).all()
+        return {"mode": "live", "requests": [{**public_intro(active_intro(db, row.id, login.user_id), may_handoff(db, row)),
+                "other_profile": visible_profile(db.get(NetworkProfile, row.recipient_id if login.user_id == row.sender_id else row.sender_id))}
+                for row in rows]}
+
+    @app.get("/api/v1/notifications")
+    def notifications(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        rows = db.scalars(select(Notification).where(Notification.user_id == login.user_id)).all()
+        return {"mode": "live", "notifications": [{"id": n.id, "intro_id": n.intro_id,
+                "event": n.event, "created_at": n.created_at} for n in rows]}
+
+    @app.post("/api/v1/network/requests/{intro_id}/decision")
+    def decide_intro(intro_id: str, body: IntroDecision, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        intro = active_intro(db, intro_id, login.user_id)
+        if login.user_id != intro.recipient_id:
+            raise HTTPException(403)
+        if body.decision == 'ACCEPTED' and not body.consent_to_exchange_contact:
+            raise HTTPException(422)
+        if body.decision == 'ACCEPTED':
+            sender = db.get(NetworkProfile, intro.sender_id)
+            recipient = db.get(NetworkProfile, intro.recipient_id)
+            if not sender or not recipient or not sender.opted_in or not recipient.opted_in or sender.blocked or recipient.blocked:
+                raise HTTPException(409)
+        if intro.status == body.decision:
+            return {"mode": "live", **public_intro(intro, may_handoff(db, intro))}
+        if intro.status != 'PENDING':
+            raise HTTPException(409)
+        now = int(time.time())
+        result = db.execute(update(Introduction).where(Introduction.id == intro.id, Introduction.status == 'PENDING')
+                            .values(status=body.decision, recipient_consent_at=now if body.decision == 'ACCEPTED' else None, updated_at=now))
+        if result.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409)
+        db.add(Notification(user_id=intro.sender_id, intro_id=intro.id, event=body.decision, created_at=now))
+        db.commit()
+        db.refresh(intro)
+        return {"mode": "live", **public_intro(intro, may_handoff(db, intro))}
+
+    @app.post("/api/v1/network/requests/{intro_id}/withdraw")
+    def withdraw_intro(intro_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        intro = active_intro(db, intro_id, login.user_id)
+        if intro.status in ('CANCELLED', 'REVOKED'):
+            return {"mode": "live", **public_intro(intro)}
+        if intro.status == 'PENDING' and login.user_id != intro.sender_id:
+            raise HTTPException(403)
+        desired = 'CANCELLED' if intro.status == 'PENDING' else 'REVOKED'
+        if intro.status not in ('PENDING', 'ACCEPTED'):
+            raise HTTPException(409)
+        now = int(time.time())
+        result = db.execute(update(Introduction).where(Introduction.id == intro.id, Introduction.status == intro.status)
+                            .values(status=desired, updated_at=now))
+        if result.rowcount != 1:
+            db.rollback()
+            raise HTTPException(409)
+        other = intro.recipient_id if login.user_id == intro.sender_id else intro.sender_id
+        db.add(Notification(user_id=other, intro_id=intro.id, event=desired, created_at=now))
+        db.commit()
+        db.refresh(intro)
+        return {"mode": "live", **public_intro(intro)}
+
+    @app.get("/api/v1/network/requests/{intro_id}/whatsapp")
+    def whatsapp_handoff(intro_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        intro = active_intro(db, intro_id, login.user_id)
+        if not may_handoff(db, intro):
+            raise HTTPException(403)
+        other = intro.recipient_id if login.user_id == intro.sender_id else intro.sender_id
+        return {"mode": "live", "intro_id": intro.id, "url": handoff_url(db.get(User, other)),
+                "already_disclosed_warning": "Contact shared outside the app cannot be recalled."}
 
     return app
 

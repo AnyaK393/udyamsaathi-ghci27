@@ -62,3 +62,9 @@ The source manifest is in `knowledge/source_manifest.json`. Local E5/Chroma retr
 ## Phase 4 document backend
 
 The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes.
+
+## Phase 5 network backend
+
+Run `python -m app.seed` once after updating; it adds synthetic directory accounts and prints new demo passwords without rotating existing accounts. Use the existing `supplier` account as the controlled recipient. In-app requests and notifications work without phone numbers. To enable the WhatsApp handoff, place two team-controlled E.164 numbers in `backend/.env` as `DEMO_FOUNDER_E164` and `DEMO_SUPPLIER_E164`; no numbers are stored in SQLite. See `docs/phase5-mobile-handoff.md` for API shapes and consent states.
+
+Manual WhatsApp consent and two-phone steps: `docs/phase5-whatsapp-test.md`.

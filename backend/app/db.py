@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import ForeignKey, String, create_engine, event, JSON
+from sqlalchemy import ForeignKey, String, create_engine, event, JSON, Index, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -80,3 +80,44 @@ class DocumentPack(Base):
     founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     profile_revision: Mapped[int]
     document_signature: Mapped[str]
+
+
+class NetworkProfile(Base):
+    __tablename__ = "network_profiles"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    display_name: Mapped[str]
+    role: Mapped[str]
+    trade: Mapped[str]
+    city: Mapped[str]
+    pin: Mapped[str]
+    language: Mapped[str]
+    tag: Mapped[str]
+    opted_in: Mapped[bool] = mapped_column(default=True)
+    blocked: Mapped[bool] = mapped_column(default=False)
+
+
+class Introduction(Base):
+    __tablename__ = "introductions"
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    purpose: Mapped[str]
+    consent_version: Mapped[str]
+    status: Mapped[str] = mapped_column(default="PENDING")
+    sender_consent_at: Mapped[int]
+    recipient_consent_at: Mapped[int | None]
+    updated_at: Mapped[int]
+    expires_at: Mapped[int]
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    intro_id: Mapped[str] = mapped_column(ForeignKey("introductions.id"))
+    event: Mapped[str]
+    created_at: Mapped[int]
+
+
+Index("uq_pending_intro_pair", Introduction.sender_id, Introduction.recipient_id,
+      unique=True, sqlite_where=text("status = 'PENDING'"))

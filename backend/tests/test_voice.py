@@ -158,7 +158,7 @@ def test_transcribe_size_limit_matches_5mb_spec(setup, monkeypatch):
     big_files, big_data = upload_form(audio=b"a" * (MAX_BODY_BYTES + 10))
     too_big = client.post("/api/v1/voice/transcribe", headers=headers, files=big_files, data=big_data)
     assert too_big.status_code == 413
-    assert too_big.json()["error"]["code"] == "AUDIO_TOO_LARGE"
+    assert too_big.json()["error"]["code"] == "UPLOAD_TOO_LARGE"
     assert MAX_AUDIO_BYTES == 5_000_000
 
 

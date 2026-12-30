@@ -1,0 +1,261 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app.db import User, database
+from app.main import create_app
+from app.schemas import IntroDecision, IntroRequest
+from app.seed import seed
+
+
+def route(app, path, method):
+    return next(r.endpoint for r in app.routes if r.path == path and method in r.methods)
+
+
+def test_intro_consent_idempotency_and_revoke(tmp_path, monkeypatch):
+    engine = database(tmp_path / 'network.sqlite3')
+    seed(engine)
+    app = create_app(engine)
+    monkeypatch.setattr('app.network.key', lambda name: {'DEMO_FOUNDER_E164': '+15550100000',
+                          'DEMO_SUPPLIER_E164': '+15550100001'}.get(name, ''))
+    with Session(engine) as db:
+        founder = db.query(User).filter_by(username='sunita').one()
+        supplier = db.query(User).filter_by(username='supplier').one()
+        sender = SimpleNamespace(user_id=founder.id)
+        recipient = SimpleNamespace(user_id=supplier.id)
+        create = route(app, '/api/v1/network/requests', 'POST')
+        decide = route(app, '/api/v1/network/requests/{intro_id}/decision', 'POST')
+        withdraw = route(app, '/api/v1/network/requests/{intro_id}/withdraw', 'POST')
+        handoff = route(app, '/api/v1/network/requests/{intro_id}/whatsapp', 'GET')
+        directory = route(app, '/api/v1/network/profiles', 'GET')(sender, db)
+        assert len(directory['profiles']) >= 7 and 'phone' not in str(directory)
+        request = IntroRequest(recipient_id=supplier.id, purpose='packaging_quote',
+                               consent_to_share_contact_on_accept=True)
+        first = create(request, sender, db)
+        assert first['status'] == 'PENDING' and not first['can_handoff']
+        assert create(request, sender, db)['intro_id'] == first['intro_id']
+        assert '5550100001' not in str(first)
+        notifications = route(app, '/api/v1/notifications', 'GET')(recipient, db)
+        assert notifications['notifications'][0]['event'] == 'NEW_REQUEST'
+        assert '5550100001' not in str(notifications)
+        listed = route(app, '/api/v1/network/requests', 'GET')(recipient, db)
+        assert listed['requests'][0]['other_profile']['display_name'] == 'Sunita (demo)'
+        assert 'phone' not in str(listed)
+        intro_id = first['intro_id']
+        with pytest.raises(HTTPException) as denied:
+            handoff(intro_id, sender, db)
+        assert denied.value.status_code == 403
+        with pytest.raises(HTTPException):
+            decide(intro_id, IntroDecision(decision='ACCEPTED', consent_to_exchange_contact=True), sender, db)
+        accepted = decide(intro_id, IntroDecision(decision='ACCEPTED', consent_to_exchange_contact=True), recipient, db)
+        assert accepted['status'] == 'ACCEPTED' and accepted['can_handoff']
+        assert create(request, sender, db)['intro_id'] == intro_id
+        assert handoff(intro_id, sender, db)['url'].startswith('https://wa.me/15550100001')
+        assert handoff(intro_id, recipient, db)['url'].startswith('https://wa.me/15550100000')
+        assert withdraw(intro_id, sender, db)['status'] == 'REVOKED'
+        assert withdraw(intro_id, sender, db)['status'] == 'REVOKED'
+        with pytest.raises(HTTPException):
+            handoff(intro_id, recipient, db)
+    engine.dispose()
+
+
+def test_decline_and_current_opt_in_gate(tmp_path, monkeypatch):
+    engine = database(tmp_path / 'decline.sqlite3')
+    seed(engine)
+    app = create_app(engine)
+    monkeypatch.setattr('app.network.key', lambda name: '+15550100000')
+    with Session(engine) as db:
+        founder = db.query(User).filter_by(username='sunita').one()
+        supplier = db.query(User).filter_by(username='supplier').one()
+        sender, recipient = SimpleNamespace(user_id=founder.id), SimpleNamespace(user_id=supplier.id)
+        create = route(app, '/api/v1/network/requests', 'POST')
+        decide = route(app, '/api/v1/network/requests/{intro_id}/decision', 'POST')
+        handoff = route(app, '/api/v1/network/requests/{intro_id}/whatsapp', 'GET')
+        request = IntroRequest(recipient_id=supplier.id, purpose='packaging_quote',
+                               consent_to_share_contact_on_accept=True)
+        intro_id = create(request, sender, db)['intro_id']
+        assert decide(intro_id, IntroDecision(decision='DECLINED'), recipient, db)['status'] == 'DECLINED'
+        with pytest.raises(HTTPException):
+            handoff(intro_id, sender, db)
+        intro_id = create(request, sender, db)['intro_id']
+        decide(intro_id, IntroDecision(decision='ACCEPTED', consent_to_exchange_contact=True), recipient, db)
+        from app.schemas import NetworkOptIn
+        opt_in = route(app, '/api/v1/network/me', 'PATCH')
+        opt_in(NetworkOptIn(opted_in=False), recipient, db)
+        with pytest.raises(HTTPException):
+            handoff(intro_id, sender, db)
+        opt_in(NetworkOptIn(opted_in=True), recipient, db)
+        with pytest.raises(HTTPException):
+            handoff(intro_id, sender, db)
+    engine.dispose()
+
+
+def test_expired_request_and_cancel_are_idempotent(tmp_path):
+    from app.db import Introduction
+    engine = database(tmp_path / 'expiry.sqlite3')
+    seed(engine)
+    app = create_app(engine)
+    with Session(engine) as db:
+        founder = db.query(User).filter_by(username='sunita').one()
+        supplier = db.query(User).filter_by(username='supplier').one()
+        sender = SimpleNamespace(user_id=founder.id)
+        request = IntroRequest(recipient_id=supplier.id, purpose='packaging_quote',
+                               consent_to_share_contact_on_accept=True)
+        create = route(app, '/api/v1/network/requests', 'POST')
+        withdraw = route(app, '/api/v1/network/requests/{intro_id}/withdraw', 'POST')
+        first_id = create(request, sender, db)['intro_id']
+        intro = db.get(Introduction, first_id)
+        intro.expires_at = 0
+        db.commit()
+        second_id = create(request, sender, db)['intro_id']
+        assert second_id != first_id and db.get(Introduction, first_id).status == 'EXPIRED'
+        assert withdraw(second_id, sender, db)['status'] == 'CANCELLED'
+        assert withdraw(second_id, sender, db)['status'] == 'CANCELLED'
+    engine.dispose()
+
+
+def test_opt_out_closes_pending_request_permanently(tmp_path):
+    from app.schemas import NetworkOptIn
+    engine = database(tmp_path / 'optout.sqlite3')
+    seed(engine)
+    app = create_app(engine)
+    with Session(engine) as db:
+        founder = db.query(User).filter_by(username='sunita').one()
+        supplier = db.query(User).filter_by(username='supplier').one()
+        sender, recipient = SimpleNamespace(user_id=founder.id), SimpleNamespace(user_id=supplier.id)
+        intro_id = route(app, '/api/v1/network/requests', 'POST')(
+            IntroRequest(recipient_id=supplier.id, purpose='packaging_quote',
+                         consent_to_share_contact_on_accept=True), sender, db)['intro_id']
+        opt_in = route(app, '/api/v1/network/me', 'PATCH')
+        opt_in(NetworkOptIn(opted_in=False), sender, db)
+        opt_in(NetworkOptIn(opted_in=True), sender, db)
+        with pytest.raises(HTTPException) as error:
+            route(app, '/api/v1/network/requests/{intro_id}/decision', 'POST')(
+                intro_id, IntroDecision(decision='ACCEPTED', consent_to_exchange_contact=True), recipient, db)
+        assert error.value.status_code == 409
+    engine.dispose()
+
+
+def test_request_limit_and_nonmatching_target(tmp_path):
+    from app.db import NetworkProfile
+    engine = database(tmp_path / 'limits.sqlite3')
+    seed(engine)
+    app = create_app(engine)
+    with Session(engine) as db:
+        founder = db.query(User).filter_by(username='sunita').one()
+        sender = SimpleNamespace(user_id=founder.id)
+        profiles = route(app, '/api/v1/network/profiles', 'GET')(sender, db)['profiles']
+        create = route(app, '/api/v1/network/requests', 'POST')
+        for row in profiles[:5]:
+            create(IntroRequest(recipient_id=row['id'], purpose='supply_inquiry',
+                                consent_to_share_contact_on_accept=True), sender, db)
+        with pytest.raises(HTTPException) as limited:
+            create(IntroRequest(recipient_id=profiles[5]['id'], purpose='supply_inquiry',
+                                consent_to_share_contact_on_accept=True), sender, db)
+        assert limited.value.status_code == 429
+        outsider = db.query(User).filter_by(username='sunita').one()
+        with pytest.raises(HTTPException):
+            create(IntroRequest(recipient_id=outsider.id, purpose='mentor_guidance',
+                                consent_to_share_contact_on_accept=True), sender, db)
+    engine.dispose()
+
+
+def test_network_http_auth_recipient_cancel_block_notifications_and_rate_limit(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    engine = database(tmp_path / 'network_http.sqlite3')
+    passwords = seed(engine)
+    monkeypatch.setattr(
+        'app.network.key',
+        lambda name: {'DEMO_FOUNDER_E164': '+15550100000',
+                      'DEMO_SUPPLIER_E164': '+15550100001'}.get(name, ''),
+    )
+    with TestClient(create_app(engine)) as client:
+        def login(username):
+            resp = client.post('/api/v1/auth/login', json={'username': username, 'password': passwords[username]})
+            assert resp.status_code == 200
+            return {'Authorization': 'Bearer ' + resp.json()['access_token']}
+
+        founder = login('sunita')
+        supplier = login('supplier')
+
+        # Auth and role enforcement over HTTP.
+        assert client.get('/api/v1/network/profiles').status_code == 401
+        assert client.get('/api/v1/network/profiles', headers=supplier).status_code == 403
+        assert client.get('/api/v1/notifications').status_code == 401
+
+        profiles = client.get('/api/v1/network/profiles', headers=founder).json()['profiles']
+        supplier_card = next(p for p in profiles if p['display_name'] == 'Demo Packaging Supplier')
+        supplier_id = supplier_card['id']
+
+        # Invalid UUID and missing consent return 422.
+        assert client.post(
+            '/api/v1/network/requests',
+            headers=founder,
+            json={'recipient_id': 'not-a-uuid', 'purpose': 'packaging_quote', 'consent_to_share_contact_on_accept': True},
+        ).status_code == 422
+        assert client.post(
+            '/api/v1/network/requests',
+            headers=founder,
+            json={'recipient_id': supplier_id, 'purpose': 'packaging_quote', 'consent_to_share_contact_on_accept': False},
+        ).status_code == 422
+
+        # Recipient cannot cancel a PENDING request via /withdraw (must decline via /decision).
+        pending = client.post(
+            '/api/v1/network/requests',
+            headers=founder,
+            json={'recipient_id': supplier_id, 'purpose': 'packaging_quote', 'consent_to_share_contact_on_accept': True},
+        )
+        assert pending.status_code == 200
+        intro_id = pending.json()['intro_id']
+        assert client.post(f'/api/v1/network/requests/{intro_id}/withdraw', headers=supplier).status_code == 403
+        assert client.get(f'/api/v1/network/requests/{intro_id}/whatsapp', headers=founder).status_code == 403
+
+        # Opt-out closes pending request with matching CANCELLED notification (not REVOKED).
+        assert client.patch('/api/v1/network/me', headers=founder, json={'opted_in': False}).status_code == 200
+        alerts = client.get('/api/v1/notifications', headers=supplier).json()['notifications']
+        events = [a['event'] for a in alerts if a['intro_id'] == intro_id]
+        assert 'NEW_REQUEST' in events and 'CANCELLED' in events and 'REVOKED' not in events
+        assert client.patch('/api/v1/network/me', headers=founder, json={'opted_in': True}).status_code == 200
+
+        # Accept -> WhatsApp handoff -> revoke -> denied, with zero phone leaks in list/alerts.
+        created = client.post(
+            '/api/v1/network/requests',
+            headers=founder,
+            json={'recipient_id': supplier_id, 'purpose': 'packaging_quote', 'consent_to_share_contact_on_accept': True},
+        )
+        assert created.status_code == 200
+        intro2 = created.json()['intro_id']
+        accepted = client.post(
+            f'/api/v1/network/requests/{intro2}/decision',
+            headers=supplier,
+            json={'decision': 'ACCEPTED', 'consent_to_exchange_contact': True},
+        )
+        assert accepted.status_code == 200 and accepted.json()['can_handoff'] is True
+        for headers in (founder, supplier):
+            listed = client.get('/api/v1/network/requests', headers=headers).json()
+            assert '555010000' not in str(listed)
+        handoff = client.get(f'/api/v1/network/requests/{intro2}/whatsapp', headers=founder)
+        assert handoff.status_code == 200 and handoff.json()['url'].startswith('https://wa.me/15550100001')
+        revoked = client.post(f'/api/v1/network/requests/{intro2}/withdraw', headers=supplier)
+        assert revoked.status_code == 200 and revoked.json()['status'] == 'REVOKED'
+        assert client.get(f'/api/v1/network/requests/{intro2}/whatsapp', headers=founder).status_code == 403
+
+        # Exceeding 5 requests / 24h returns 429 RATE_LIMITED with standard envelope.
+        others = [p['id'] for p in profiles if p['id'] != supplier_id]
+        for target_id in others[:3]:
+            assert client.post(
+                '/api/v1/network/requests',
+                headers=founder,
+                json={'recipient_id': target_id, 'purpose': 'supply_inquiry', 'consent_to_share_contact_on_accept': True},
+            ).status_code == 200
+        limited = client.post(
+            '/api/v1/network/requests',
+            headers=founder,
+            json={'recipient_id': others[3], 'purpose': 'supply_inquiry', 'consent_to_share_contact_on_accept': True},
+        )
+        assert limited.status_code == 429
+        assert limited.json()['error']['code'] == 'RATE_LIMITED'
+    engine.dispose()
