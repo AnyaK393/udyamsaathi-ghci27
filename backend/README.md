@@ -61,4 +61,4 @@ The source manifest is in `knowledge/source_manifest.json`. Local E5/Chroma retr
 
 ## Phase 4 document backend
 
-The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes. The mobile handoff is in `docs/phase4-mobile-handoff.md`.
+The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes.

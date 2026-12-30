@@ -10,7 +10,7 @@ from email.policy import default
 from html import escape
 from string import Template
 from pathlib import Path
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from .business import analyze
 
@@ -21,6 +21,7 @@ from weasyprint import HTML
 MAX_IMAGE_BYTES = 5_000_000
 MAX_BODY_BYTES = 5_100_000
 Image.MAX_IMAGE_PIXELS = 10_000_000
+DEVANAGARI_DIGITS = str.maketrans('०१२३४५६७८९', '0123456789')
 TYPES = {'aadhaar', 'pan', 'utility', 'quotation'}
 FIELDS = {'aadhaar': {'masked_reference'}, 'pan': {'masked_reference'},
           'utility': {'masked_reference', 'coarse_location'},
@@ -36,8 +37,13 @@ def parse_upload(body, content_type):
         raise HTTPException(422)
     kind = parts['document_type'].get_content()
     ack = parts['demo_acknowledged'].get_content()
+    if not isinstance(kind, str) or not isinstance(ack, str):
+        raise HTTPException(422)
+    kind = kind.strip()
+    ack = ack.strip()
     image = parts['image'].get_payload(decode=True)
-    if kind not in TYPES or ack != 'true' or not image or len(image) > MAX_IMAGE_BYTES or parts['image'].get_content_type() not in {'image/jpeg', 'image/png'}:
+    mime = parts['image'].get_content_type().lower()
+    if kind not in TYPES or ack != 'true' or not image or len(image) > MAX_IMAGE_BYTES or mime not in {'image/jpeg', 'image/png'}:
         raise HTTPException(422)
     return image, kind
 
@@ -45,20 +51,23 @@ def parse_upload(body, content_type):
 def scan_image(image, kind):
     try:
         with Image.open(io.BytesIO(image)) as source:
+            if source.format not in {'JPEG', 'PNG'}:
+                raise HTTPException(422)
             if source.width * source.height > 10_000_000:
                 raise HTTPException(413)
             output = io.BytesIO()
             source.convert('RGB').save(output, format='PNG')
-        result = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', 'eng+mar'], input=output.getvalue(),
+        result = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', 'eng+mar+hin'], input=output.getvalue(),
                                 capture_output=True, timeout=12, check=True)
         raw = result.stdout.decode('utf-8', errors='replace')[:12_000]
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, subprocess.SubprocessError):
         raise HTTPException(422)
     if not re.search(r'\b(?:DEMO|SYNTHETIC|SAMPLE)\b|नमुना', raw, re.I):
         raise HTTPException(422)
+    normalized = raw.translate(DEVANAGARI_DIGITS)
     fields = {}
     if kind == 'aadhaar':
-        match = re.search(r'(?<!\d)(?:\d[ -]?){8}(\d{4})(?!\d)', raw)
+        match = re.search(r'(?<!\d)(?:(?:\d[ -]?){8}|(?:[Xx*][ -]?){8})(\d{4})(?!\d)', normalized)
         if match:
             fields['masked_reference'] = 'XXXX XXXX ' + match.group(1)
     elif kind == 'pan':
@@ -69,9 +78,14 @@ def scan_image(image, kind):
         fields['masked_reference'] = 'UTILITY DEMO'
     else:
         fields['masked_reference'] = 'QUOTE DEMO'
-        match = re.search(r'(?:₹|Rs\.?\s*)(\d[\d,]*)', raw, re.I)
+        match = re.search(r'(?:₹|Rs\.?\s*)(\d[\d,]*(?:\.\d{1,2})?)', normalized, re.I)
         if match:
-            fields['amount_paise'] = int(match.group(1).replace(',', '')) * 100
+            try:
+                amount = int((Decimal(match.group(1).replace(',', '')) * 100).to_integral_exact())
+                if 0 <= amount <= 10_000_000_000:
+                    fields['amount_paise'] = amount
+            except (InvalidOperation, ValueError):
+                pass
     return {'document_type': kind, 'confirmation_state': 'proposed', 'proposed_fields': fields,
             'masked_reference': fields.get('masked_reference'), 'needs_review': True, 'mode': 'live'}
 
@@ -112,8 +126,12 @@ def render_pdf(profile, scans):
         finance_text = f'प्रति पाकीट योगदान: ₹{Decimal(contribution) / 100:.2f}.'
         if finance['monthly_contribution_paise'] is not None:
             finance_text += f' मासिक अंदाज: ₹{Decimal(finance["monthly_contribution_paise"]) / 100:.2f}.'
-        finance_text += (f' ब्रेक-इव्हन: {finance["break_even_units"]} पाकिटे.'
-                         if finance['break_even_units'] is not None else ' या किंमतीत ब्रेक-इव्हन नाही.')
+        if finance['break_even_units'] is not None:
+            finance_text += f' ब्रेक-इव्हन: {finance["break_even_units"]} पाकिटे.'
+        elif contribution <= 0:
+            finance_text += ' या किंमतीत ब्रेक-इव्हन नाही.'
+        else:
+            finance_text += ' ब्रेक-इव्हनसाठी मासिक स्थिर खर्च पुष्टी आवश्यक आहे.'
     rows = ''
     for scan in scans:
         if scan.status != 'confirmed':

@@ -246,6 +246,11 @@ def create_app(engine):
     async def document_scan(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
+        length = request.headers.get("content-length", "0")
+        if not length.isdecimal():
+            raise HTTPException(422)
+        if int(length) > MAX_IMAGE_BODY_BYTES:
+            raise HTTPException(413)
         body = bytearray()
         async for chunk in request.stream():
             body.extend(chunk)
@@ -280,6 +285,15 @@ def create_app(engine):
         db.commit()
         return {"mode": "live", "scan_id": scan.id, "confirmation_state": scan.status,
                 "masked_reference": scan.confirmed_fields.get('masked_reference'), "fields": scan.confirmed_fields}
+
+    @app.delete("/api/v1/documents/{scan_id}", status_code=204)
+    def delete_document(scan_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        scan = db.get(DocumentScan, scan_id)
+        if scan is None or scan.founder_id != login.user_id:
+            raise HTTPException(404)
+        db.delete(scan)
+        db.commit()
+        return Response(status_code=204)
 
     @app.post("/api/v1/documents/packs")
     def create_pack(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
