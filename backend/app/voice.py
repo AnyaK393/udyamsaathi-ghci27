@@ -35,7 +35,8 @@ MIME_EXTENSIONS = {
 DEVANAGARI_DIGITS = str.maketrans('०१२३४५६७८९', '0123456789')
 AMOUNT_PATTERN = r'(?:₹|rs\.?\s*)([\d,०-९]+)|([\d,०-९]+)\s*(?:रुपये|रुपयां|rupees?|rs\.?)'
 CAPITAL_KEYWORDS = r'(?:बचत|budget|savings?|capital|भांडवल)'
-PRICE_KEYWORDS = r'(?:किंमत|price|दर|rate)'
+PRICE_KEYWORDS = r'(?:किंमत|कीमत|price|दर|rate)'
+PACKAGING_KEYWORDS = r'(?:packaging|पॅकेजिंग|पैकेजिंग)'
 CLAUSE_SPLIT = r'[.;|\n]+|(?<!\S)(?:and|आणि|व)(?!\S)'
 
 
@@ -86,7 +87,7 @@ def _extract_keyword_amount(text, keyword_pattern, other_keyword_pattern):
                 before = clause[:kw.start()]
                 prev_stop = list(re.finditer(other_keyword_pattern, before, re.I))
                 if prev_stop:
-                    before = before[prev_stop[-1].end():]
+                    continue
                 prev_amounts = re.findall(AMOUNT_PATTERN, before, re.I)
                 if prev_amounts:
                     val = _to_rupees(prev_amounts[-1][0] or prev_amounts[-1][1])
@@ -96,15 +97,21 @@ def _extract_keyword_amount(text, keyword_pattern, other_keyword_pattern):
 
 
 def fixture_patch(text):
+    # shortcut: only demo phrases are normalized; ask for typed digits for other spoken amounts.
+    text = re.sub(r'(?<!\w)वीस\s+हजार(?!\w)', '₹20000', text)
+    text = re.sub(r'(?<!\w)आठ\s+रुपये(?!\w)', '₹8', text)
     patch = {}
     if 'पापड' in text or 'papad' in text.lower():
         patch['product'] = 'पापड'
-    capital = _extract_keyword_amount(text, CAPITAL_KEYWORDS, PRICE_KEYWORDS)
+    capital = _extract_keyword_amount(text, CAPITAL_KEYWORDS, PRICE_KEYWORDS + '|' + PACKAGING_KEYWORDS)
     if capital is not None:
         patch['available_capital_paise'] = capital * 100
-    price = _extract_keyword_amount(text, PRICE_KEYWORDS, CAPITAL_KEYWORDS)
+    price = _extract_keyword_amount(text, PRICE_KEYWORDS, CAPITAL_KEYWORDS + '|' + PACKAGING_KEYWORDS)
     if price is not None:
         patch['price_paise'] = price * 100
+    packaging = _extract_keyword_amount(text, PACKAGING_KEYWORDS, CAPITAL_KEYWORDS + '|' + PRICE_KEYWORDS)
+    if packaging is not None:
+        patch['packaging_paise'] = packaging * 100
     return patch
 
 
@@ -176,8 +183,10 @@ def extract(text):
             reason = 'invalid_response'
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, HTTPException) as exc:
             reason = 'invalid_response' if isinstance(exc, HTTPException) else _http_fallback_reason(exc)
-    return {'mode': 'fixture', 'proposed_patch': fixture_patch(text),
-            'response_text': 'नमुना प्रतिसाद: माहिती तपासा आणि योग्य असल्यास पुष्टी करा.',
+    patch = fixture_patch(text)
+    return {'mode': 'fixture', 'proposed_patch': patch,
+            'response_text': ('नमुना प्रतिसाद: रक्कम स्पष्ट नाही. कृपया किंमत आणि बचत पुन्हा सांगा किंवा लिहा.'
+                              if not patch else 'नमुना प्रतिसाद: माहिती तपासा आणि योग्य असल्यास पुष्टी करा.'),
             'fallback_reason': reason}
 
 

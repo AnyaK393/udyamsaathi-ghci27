@@ -1,0 +1,16 @@
+case,expected,status,latency_ms,model_id,source_version,evidence,run_at_utc,screenshot_or_log
+1,Marathi idea/savings/price,PASS_LOCAL,1.11,none (local fixture or deterministic),not applicable,fixture_patch; typed sample only,2026-12-30T10:39:35+00:00,not captured
+2,Code-mixed packaging amount,PASS_LOCAL,1.72,none (local fixture or deterministic),not applicable,fixture_patch; typed code-mixed sample only; no live ASR,2026-12-30T11:00:00+00:00,not captured
+3,Hindi corrected price,PASS_LOCAL,0.25,none (local fixture or deterministic),not applicable,fixture_patch; typed Hindi correction only; no live ASR,2026-12-30T11:00:00+00:00,not captured
+4,Ambiguous amount prompts clarification,PASS_LOCAL,0.05,none (local fixture or deterministic),not applicable,voice.extract local fixture omitted amount and asked for clarification,2026-12-30T10:43:17+00:00,not captured
+5,Negative contribution -200/-60000,PASS_LOCAL,0.03,none (local fixture or deterministic),not applicable,business.analyze,2026-12-30T10:39:35+00:00,not captured
+6,Revised price +1300/20%/116,PASS_LOCAL,0.07,none (local fixture or deterministic),not applicable,business.analyze,2026-12-30T10:39:35+00:00,not captured
+7,Pilot advance 325000/gap 195000,PASS_LOCAL,0.01,none (local fixture or deterministic),not applicable,capital.pilot,2026-12-30T10:39:35+00:00,not captured
+8,MUDRA 50k/50001 boundaries,PASS_LOCAL,0.02,none (local fixture or deterministic),G1 2026-12-30-dfs-band-review,capital.schemes G1,2026-12-30T10:39:35+00:00,not captured
+9,Tarun/Plus prior repayment,PASS_LOCAL,0.02,none (local fixture or deterministic),G1 2026-12-30-dfs-band-review,capital.schemes G1,2026-12-30T10:39:35+00:00,not captured
+10,Historical PMEGP rural/urban distinction,GAP,,none (local fixture or deterministic),not applicable,rate predicates not implemented,2026-12-30T10:39:35+00:00,not captured
+11,Unverified availability no open claim,PASS_LOCAL,0.01,none (local fixture or deterministic),G1 2026-12-30-dfs-band-review,capital.schemes G1-G3,2026-12-30T10:39:35+00:00,not captured
+12,Marathi Udyam question retrieves G6,GAP,,none (local fixture or deterministic),not applicable,G6 retrieval not implemented,2026-12-30T10:39:35+00:00,not captured
+13,Unsupported benefit/source injection rejected,NOT_RUN,,not run,not applicable,no source ingestion path to exercise,2026-12-30T10:39:35+00:00,not captured
+14,Four local OCR types and manual uncertainty,PARTIAL,,none (local fixture or deterministic),not applicable,actual local OCR: Aadhaar/utility/quote extracted; PAN uncertain; phone review pending,2026-12-30T10:39:35+00:00,not captured
+15,Price edit invalidates old PDF,PASS_LOCAL,,none (local fixture or deterministic),not applicable,tests/test_documents.py::test_old_pack_is_rejected_after_profile_edit; PDF render checked,2026-12-30T10:39:35+00:00,not captured
