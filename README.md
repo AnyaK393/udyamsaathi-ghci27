@@ -356,7 +356,7 @@ DEMO_FOUNDER_E164=
 DEMO_SUPPLIER_E164=
 ```
 
-Seed the synthetic demo database (prints local demo passwords once):
+Seed the synthetic demo database (`sunita` and `supplier` use `demo123`):
 
 ```bash
 python -m app.seed

@@ -6,7 +6,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .db import Base, DocumentPack, DocumentScan, FounderProfile, FounderTask, Introduction, LoginSession, NetworkProfile, Notification, User, database, demo_path
-from .security import hash_password
+from .security import hash_password, valid_password
 
 
 def seed(engine, *, reset=False):
@@ -30,13 +30,18 @@ def seed(engine, *, reset=False):
         for username, public_role, display, trade, city, pin in directory:
             role = 'founder' if public_role == 'founder' else 'supplier'
             user = session.scalar(select(User).where(User.username == username))
+            demo_password = 'demo123' if username in ('sunita', 'supplier') else None
             if user and not reset:
+                if demo_password and not valid_password(demo_password, user.password_hash):
+                    user.password_hash = hash_password(demo_password)
+                    session.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+                    credentials[username] = demo_password
                 if session.get(NetworkProfile, user.id) is None:
                     session.add(NetworkProfile(user_id=user.id, display_name=display, role=public_role,
                                                trade=trade, city=city, pin=pin, language='mr', tag='Demo',
                                                opted_in=True, blocked=False))
                 continue
-            password = secrets.token_urlsafe(16)
+            password = demo_password or secrets.token_urlsafe(16)
             credentials[username] = password
             if user is None:
                 user = User(username=username, role=role)
@@ -58,9 +63,9 @@ def seed(engine, *, reset=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reset", action="store_true",
-                        help="Rotate passwords and clear sessions, founder profile, tasks, and documents")
+                        help="Reset demo accounts and clear sessions, founder profile, tasks, and documents")
     credentials = seed(database(demo_path()), reset=parser.parse_args().reset)
     if not credentials:
-        print("Demo already seeded. Use --reset to rotate its credentials.")
+        print("Demo already seeded. Sunita and supplier use demo123.")
     for username, password in credentials.items():
         print(f"{username}: {password}")
