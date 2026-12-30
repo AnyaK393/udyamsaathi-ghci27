@@ -1,4 +1,11 @@
 import type { PilotInput, PilotResult, Scheme } from "./capital";
+export type DocumentKind = "aadhaar" | "pan" | "utility" | "quotation";
+export type Scan = {
+  scan_id: string;
+  document_type: DocumentKind;
+  confirmation_state: "proposed" | "confirmed";
+  fields: Fields;
+};
 export type Profile = {
   fixture_tasks?: string[];
   founder_id: string;
@@ -35,9 +42,16 @@ export async function signIn(base: string, password: string) {
     url.hash
   )
     throw Error("HTTPS");
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  async function request<T>(
+    path: string,
+    init?: RequestInit,
+    pdf = false,
+  ): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(
+      () => controller.abort(),
+      pdf || path.endsWith("/scan") ? 30000 : 12000,
+    );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {
         ...init,
@@ -47,6 +61,16 @@ export async function signIn(base: string, password: string) {
         if (res.status === 409) throw Error("STALE");
         const body: ApiError = await res.json();
         throw Error(body.error.code);
+      }
+      if (pdf) {
+        if (
+          res.headers.get("content-type")?.split(";")[0] !== "application/pdf"
+        )
+          throw Error("PDF");
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-")
+          throw Error("PDF");
+        return bytes as T;
       }
       return res.status === 204 ? (undefined as T) : await res.json();
     } finally {
@@ -84,7 +108,8 @@ export async function signIn(base: string, password: string) {
         : { ...headers, "Content-Type": "application/json" },
       body: form ? data : JSON.stringify(data),
     });
-    if (result.mode !== "live" && !(allowFixture && result.mode === "fixture")) throw Error("MODE");
+    if (result.mode !== "live" && !(allowFixture && result.mode === "fixture"))
+      throw Error("MODE");
     return result;
   }
   try {
@@ -94,6 +119,69 @@ export async function signIn(base: string, password: string) {
     return {
       profile,
       logout,
+      async documents() {
+        const data = await request<{ mode: string; documents: Scan[] }>(
+          "/api/v1/documents",
+          { headers },
+        );
+        if (data.mode !== "live" || !Array.isArray(data.documents))
+          throw Error("MODE");
+        return data.documents;
+      },
+      async scan(kind: DocumentKind, image: Blob) {
+        const form = new FormData();
+        form.append("document_type", kind);
+        form.append("demo_acknowledged", "true");
+        form.append("image", image);
+        const result = await post<{
+          mode: string;
+          scan_id: string;
+          document_type: DocumentKind;
+          proposed_fields: Fields;
+          confirmation_state: string;
+        }>("documents/scan", form);
+        if (
+          result.document_type !== kind ||
+          result.confirmation_state !== "proposed" ||
+          !result.scan_id
+        )
+          throw Error("SCAN");
+        return {
+          scan_id: result.scan_id,
+          document_type: kind,
+          confirmation_state: "proposed",
+          fields: result.proposed_fields,
+        } satisfies Scan;
+      },
+      async confirmDocument(scan: Scan, fields: Fields) {
+        const result = await post<{
+          mode: string;
+          scan_id: string;
+          confirmation_state: string;
+        }>("documents/" + encodeURIComponent(scan.scan_id) + "/confirm", {
+          fields,
+        });
+        if (
+          result.scan_id !== scan.scan_id ||
+          result.confirmation_state !== "confirmed"
+        )
+          throw Error("SCAN");
+      },
+      async readinessPack(revision: number) {
+        const pack = await post<{
+          mode: string;
+          pack_id: string;
+          profile_revision: number;
+        }>("documents/packs", {});
+        if (pack.profile_revision !== revision) throw Error("STALE");
+        return request<Uint8Array>(
+          "/api/v1/documents/packs/" +
+            encodeURIComponent(pack.pack_id) +
+            "/download",
+          { headers },
+          true,
+        );
+      },
       pilot(input: PilotInput, profile_revision: number) {
         return post<PilotResult>("business/pilot", {
           ...input,
@@ -142,7 +230,9 @@ export async function signIn(base: string, password: string) {
         );
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
-        return result.mode === "fixture" ? "नमुना · " + result.transcript : result.transcript;
+        return result.mode === "fixture"
+          ? "नमुना · " + result.transcript
+          : result.transcript;
       },
       async extract(text: string, profile_revision: number) {
         const result = await post<{

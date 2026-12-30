@@ -1,9 +1,9 @@
-# UdyamSaathi mobile · Phase 3
+# UdyamSaathi mobile · Phase 4
 
 Use Node 24 LTS and npm. From mobile run `npm ci`, then `npm start -- --lan`.
 On Android, use Expo Go compatible with SDK 58 and scan the QR on the same trusted Wi-Fi. Allow local network access. Marathi is the default. Switch to English in the header.
 
-Without EXPO_PUBLIC_API_URL the sample card is explicitly offline. Capital uses fixed offline examples. Network remains a placeholder. Under My Docs, test microphone and camera permission prompts, denial and retry through Android settings. Share the sample PDF to a local viewer and check उद्यमसाथी and ₹65. No capture or automatic sending in My Docs. Check TalkBack labels and large text.
+Without EXPO_PUBLIC_API_URL the sample card is explicitly offline. Capital uses fixed offline examples. Network remains a placeholder. While signed out, under My Docs, test microphone and camera permission prompts, denial and retry through Android settings. Share the sample PDF to a local viewer and check उद्यमसाथी and ₹65. For signed-in scanning and authenticated packs see [Phase 4](../docs/phase4/README.md). Check TalkBack labels and large text.
 
 ## Paired test
 
