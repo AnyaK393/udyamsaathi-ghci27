@@ -337,6 +337,9 @@ function SchemeCard({ s }: { s: Scheme }) {
           : describe(s.scheme_id)
       }
     >
+      {s.retrieval_mode === "reviewed_card_fallback" && (
+        <Text>{t("तपासलेल्या स्रोत कार्डावर आधारित", "Reviewed source card fallback")}</Text>
+      )}
       <Text style={{ color: green, fontWeight: "700" }}>
         {status} · {t("उपलब्धता", "Availability")} {s.availability}
       </Text>

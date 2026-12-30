@@ -62,3 +62,21 @@ class FounderTask(Base):
     founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
     task_id: Mapped[str] = mapped_column(primary_key=True)
     status: Mapped[str] = mapped_column(default="pending")
+
+
+class DocumentScan(Base):
+    __tablename__ = "document_scans"
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    document_type: Mapped[str]
+    status: Mapped[str] = mapped_column(default="proposed")
+    proposed_fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    confirmed_fields: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class DocumentPack(Base):
+    __tablename__ = "document_packs"
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    profile_revision: Mapped[int]
+    document_signature: Mapped[str]

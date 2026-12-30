@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "UdyamSaathi demo API",
-    "version": "0.2.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/health": {
@@ -563,6 +563,245 @@
           }
         }
       }
+    },
+    "/api/v1/business/pilot": {
+      "post": {
+        "summary": "Business Pilot",
+        "operationId": "business_pilot_api_v1_business_pilot_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PilotInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/schemes/match": {
+      "post": {
+        "summary": "Match Schemes",
+        "operationId": "match_schemes_api_v1_schemes_match_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemeQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/scan": {
+      "post": {
+        "summary": "Document Scan",
+        "operationId": "document_scan_api_v1_documents_scan_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents": {
+      "get": {
+        "summary": "Documents",
+        "operationId": "documents_api_v1_documents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/{scan_id}/confirm": {
+      "post": {
+        "summary": "Confirm Document",
+        "operationId": "confirm_document_api_v1_documents__scan_id__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/packs": {
+      "post": {
+        "summary": "Create Pack",
+        "operationId": "create_pack_api_v1_documents_packs_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/packs/{pack_id}/download": {
+      "get": {
+        "summary": "Download Pack",
+        "operationId": "download_pack_api_v1_documents_packs__pack_id__download_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "pack_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pack Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -669,6 +908,30 @@
           "fields"
         ],
         "title": "ConfirmFields"
+      },
+      "DocumentConfirm": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Fields"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "title": "DocumentConfirm"
       },
       "ErrorDetail": {
         "properties": {
@@ -863,6 +1126,71 @@
           "password"
         ],
         "title": "Login"
+      },
+      "PilotInput": {
+        "properties": {
+          "profile_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Profile Revision"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "price_paise": {
+            "type": "integer",
+            "title": "Price Paise"
+          },
+          "advance_percent": {
+            "type": "integer",
+            "title": "Advance Percent"
+          },
+          "unit_variable_cost_paise": {
+            "type": "integer",
+            "title": "Unit Variable Cost Paise"
+          },
+          "upfront_expenses_paise": {
+            "type": "integer",
+            "title": "Upfront Expenses Paise"
+          },
+          "allocated_savings_paise": {
+            "type": "integer",
+            "title": "Allocated Savings Paise"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "qty",
+          "price_paise",
+          "advance_percent",
+          "unit_variable_cost_paise",
+          "upfront_expenses_paise",
+          "allocated_savings_paise"
+        ],
+        "title": "PilotInput"
+      },
+      "SchemeQuery": {
+        "properties": {
+          "profile_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Profile Revision"
+          },
+          "loan_amount_paise": {
+            "type": "integer",
+            "title": "Loan Amount Paise"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "loan_amount_paise"
+        ],
+        "title": "SchemeQuery"
       },
       "SessionInfo": {
         "properties": {

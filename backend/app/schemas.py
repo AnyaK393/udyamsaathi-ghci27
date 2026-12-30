@@ -85,3 +85,25 @@ class BusinessResponse(BaseModel):
 class TaskUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["pending", "completed"]
+
+
+class PilotInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    profile_revision: int = Field(ge=0)
+    qty: StrictInt
+    price_paise: StrictInt
+    advance_percent: StrictInt
+    unit_variable_cost_paise: StrictInt
+    upfront_expenses_paise: StrictInt
+    allocated_savings_paise: StrictInt
+
+
+class SchemeQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    profile_revision: int = Field(ge=0)
+    loan_amount_paise: StrictInt
+
+
+class DocumentConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fields: dict[str, str | int]

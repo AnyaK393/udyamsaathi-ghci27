@@ -52,3 +52,13 @@ For the phone check, sign in, record the synthetic Marathi sample, inspect and e
 ## Phase 2 backend (Anushka)
 
 `POST /api/v1/business/analyze` accepts a profile revision and a scenario in integer paise. It calculates unit cost, contribution, margin, monthly contribution, operating surplus and break-even with deterministic arithmetic. Missing confirmed inputs return `next_question` and null calculations. Scenario values are estimates until `POST /api/v1/founder/confirm` saves them. `POST /api/v1/conversation/respond` explains the calculated result; Gemini only sees derived numbers. `GET /api/v1/tasks` and `PATCH /api/v1/tasks/{id}` persist the three validation actions after costs are confirmed.
+
+## Phase 3 capital backend
+
+The pilot route calculates only hypothetical confirmed-order cash needs. It never allocates savings automatically and rejects an allocation above confirmed savings. The scheme route uses the reviewed DFS MUDRA amount bands in `knowledge/capital_rules.json`. `MATCH` means an amount-band match only; Tarun Plus needs proof of prior Tarun repayment. Every availability stays `UNVERIFIED` until a separate manual status check. PMEGP is an information card with `NEEDS_INFO`. The mobile card labels `reviewed_card_fallback` retrieval.
+
+The source manifest is in `knowledge/source_manifest.json`. Local E5/Chroma retrieval is not active: the stored weights lack tokenizer/config files and those runtime packages are absent. The reviewed cards are the documented fallback; no live scraping or application-status claim occurs.
+
+## Phase 4 document backend
+
+The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes. The mobile handoff is in `docs/phase4-mobile-handoff.md`.

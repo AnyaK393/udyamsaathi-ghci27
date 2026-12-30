@@ -1,0 +1,9 @@
+{
+  "reviewed_at": "2026-12-30",
+  "retrieval_mode": "reviewed_card_fallback",
+  "sources": [
+    {"id": "G1", "title": "Department of Financial Services: PMMY", "url": "https://www.financialservices.gov.in/pradhan-mantri-mudra-yojana-pmmy", "summary": "Official loan amount bands and Tarun Plus prior Tarun repayment condition. Lender decides individual applications.", "availability_verified": false},
+    {"id": "G2", "title": "Ministry of MSME: PMEGP guidance", "url": "https://www.msme.gov.in/static/uploads/2026/05/1bfda06b460e72543530b40817573495.pdf#page=89", "summary": "Scheme guidance exists; applicant criteria require individual review.", "availability_verified": false},
+    {"id": "G3", "title": "KVIC: PMEGP portal", "url": "https://www.kviconline.gov.in/pmegpeportal/", "summary": "Application portal reference; current intake is not verified for this demo.", "availability_verified": false}
+  ]
+}
