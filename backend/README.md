@@ -1,4 +1,4 @@
-# Anushka’s Phase 0 backend
+# Anushka’s demo backend
 
 Run these commands from the repository root on a laptop with Python 3.11. The dependency lock was tested with CPython 3.11.18 on Linux.
 
@@ -11,7 +11,7 @@ python -m app.seed
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-The first seed prints a separate randomly generated password for each demo actor. Keep these local. Running the seed again preserves accounts and sessions. For a deliberate reset, stop the server and run `python -m app.seed --reset`. This rotates both passwords, clears their sessions and restores the founder’s initial revision. To rehearse on a separate database, export `DEMO_DB_NAME=rehearsal.sqlite3` before running both seed and server. Settings in `.env.example` document process environment variables. Defaults work without an env file.
+The first seed prints a separate randomly generated password for each demo actor. Keep these local. Running the seed again preserves existing accounts and sessions and prints passwords only for newly added demo accounts. For a deliberate reset, stop the server and run `python -m app.seed --reset`. This rotates all demo passwords and clears sessions, founder state, documents and introductions. To rehearse on a separate database, export `DEMO_DB_NAME=rehearsal.sqlite3` before running both seed and server. Settings in `.env.example` document process environment variables. Defaults work without an env file.
 
 ## Ananya’s first integration check
 
@@ -62,3 +62,15 @@ The source manifest is in `knowledge/source_manifest.json`. Local E5/Chroma retr
 ## Phase 4 document backend
 
 The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes.
+
+## Phase 5 network backend
+
+Run `python -m app.seed` once after updating; it adds synthetic directory accounts and prints new demo passwords without rotating existing accounts. Use the existing `supplier` account as the controlled recipient. In-app requests and notifications work without phone numbers. To enable the WhatsApp handoff, place two team-controlled E.164 numbers in `backend/.env` as `DEMO_FOUNDER_E164` and `DEMO_SUPPLIER_E164`; no numbers are stored in SQLite. See `docs/phase5-mobile-handoff.md` for API shapes and consent states.
+
+Manual WhatsApp consent and two-phone steps: `docs/phase5-whatsapp-test.md`.
+
+## Phase 6 release checks
+
+Submission deliverables and the final merge handoff: `docs/submission-handoff.md`.
+
+Read `docs/phase6-backend-checks.md`, `docs/evaluation.csv` and `docs/rights_register.csv` before making demo or submission claims. The lockfile has 36 exact versions and matched the installed backend environment in the Phase 6 check. The full backend HTTP pytest suite passed with **77 passed, 1 warning** (including OpenAPI contract verification). Next steps before release are the private HTTPS two-phone flow and the Internet-off LAN flow. The fixed source cards, local OCR, business math and PDF work without provider calls; voice/extraction use visibly labeled fixtures when providers are unavailable. Actual WhatsApp chat requires connectivity and both controlled phones.

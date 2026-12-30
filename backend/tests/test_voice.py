@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import database
 from app.main import create_app
 from app.seed import seed
-from app.voice import MAX_AUDIO_BYTES, MAX_BODY_BYTES, SAMPLE
+from app.voice import MAX_AUDIO_BYTES, MAX_BODY_BYTES, SAMPLE, fixture_patch
 
 
 @pytest.fixture
@@ -36,6 +36,22 @@ def upload_form(audio=b"fake-m4a", mime="audio/mp4", language="mr", ack="true", 
         {"audio": (filename, audio, mime)},
         {"language": language, "demo_acknowledged": ack},
     )
+
+
+@pytest.mark.parametrize(
+    ("spoken", "expected"),
+    [
+        ("माझं budget वीस हजार आहे, packaging आठ रुपये per packet",
+         {"available_capital_paise": 2_000_000, "packaging_paise": 800}),
+        ("कीमत ₹50 नहीं ₹65", {"price_paise": 6500}),
+        ("बचत वीस हजार, किंमत नाही", {"available_capital_paise": 2_000_000}),
+        ("₹50 किंमत आणि ₹20,000 बचत", {"available_capital_paise": 2_000_000, "price_paise": 5000}),
+        ("papad business, price ₹50 nahi ₹65, budget २०,००० रुपये",
+         {"product": "पापड", "available_capital_paise": 2_000_000, "price_paise": 6500}),
+    ],
+)
+def test_fixture_patch_spoken_amounts_and_corrections(spoken, expected):
+    assert fixture_patch(spoken) == expected
 
 
 def test_phase1_routes_require_founder_session(setup):
@@ -158,7 +174,7 @@ def test_transcribe_size_limit_matches_5mb_spec(setup, monkeypatch):
     big_files, big_data = upload_form(audio=b"a" * (MAX_BODY_BYTES + 10))
     too_big = client.post("/api/v1/voice/transcribe", headers=headers, files=big_files, data=big_data)
     assert too_big.status_code == 413
-    assert too_big.json()["error"]["code"] == "AUDIO_TOO_LARGE"
+    assert too_big.json()["error"]["code"] == "UPLOAD_TOO_LARGE"
     assert MAX_AUDIO_BYTES == 5_000_000
 
 
@@ -250,7 +266,7 @@ def test_extract_never_sends_non_sample_text_to_gemini(setup, monkeypatch):
         ("किंमत ₹50 आणि बचत ₹20,000", {"available_capital_paise": 2_000_000, "price_paise": 5000}),
         ("₹50 किंमत आणि ₹20,000 बचत", {"available_capital_paise": 2_000_000, "price_paise": 5000}),
         ("papad business, price ₹50 nahi ₹65, budget २०,००० रुपये", {"product": "पापड", "available_capital_paise": 2_000_000, "price_paise": 6500}),
-        ("बचत वीस हजार, किंमत नाही", {}),
+        ("बचत वीस हजार, किंमत नाही", {"available_capital_paise": 2_000_000}),
         ("माझी बचत 15000 रुपये आणि 50 रुपये किंमत", {"available_capital_paise": 1_500_000, "price_paise": 5000}),
     ],
 )

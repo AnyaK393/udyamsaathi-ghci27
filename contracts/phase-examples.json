@@ -161,10 +161,18 @@
       "needs_review": true
     },
     "network_request": {
+      "mode": "live",
       "intro_id": "980c6a7a-ac07-4a7c-85da-442faf6219a7",
+      "sender_id": "369c9d0e-7ca0-4def-bd1e-b2a45d437df2",
+      "recipient_id": "b485be95-02d9-4caf-9805-829e039ca8ec",
+      "purpose": "packaging_quote",
       "status": "PENDING",
       "can_handoff": false,
-      "mode": "live"
+      "consent_version": "demo-v1",
+      "created_at": 1798500000,
+      "expires_at": 1798759200,
+      "recipient_consented_at": null,
+      "contact_disclosure_notice": null
     },
     "revised_business_estimate": {
       "mode": "live",
@@ -224,6 +232,20 @@
       "pack_id": "1b1a8f3b-d4da-4b80-9dfb-f7619f132835",
       "profile_revision": 3,
       "download_path": "/api/v1/documents/packs/1b1a8f3b-d4da-4b80-9dfb-f7619f132835/download"
+    },
+    "network_accept": {
+      "mode": "live",
+      "intro_id": "980c6a7a-ac07-4a7c-85da-442faf6219a7",
+      "sender_id": "369c9d0e-7ca0-4def-bd1e-b2a45d437df2",
+      "recipient_id": "b485be95-02d9-4caf-9805-829e039ca8ec",
+      "purpose": "packaging_quote",
+      "status": "ACCEPTED",
+      "can_handoff": false,
+      "consent_version": "demo-v1",
+      "created_at": 1798500000,
+      "expires_at": 1798759200,
+      "recipient_consented_at": 1798500100,
+      "contact_disclosure_notice": "Previously shared contact details cannot be recalled."
     }
   }
 }

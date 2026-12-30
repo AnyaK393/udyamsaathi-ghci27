@@ -107,3 +107,21 @@ class SchemeQuery(BaseModel):
 class DocumentConfirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fields: dict[str, str | int]
+
+
+class IntroRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recipient_id: UUID
+    purpose: Literal["packaging_quote", "supply_inquiry", "mentor_guidance"]
+    consent_to_share_contact_on_accept: Literal[True]
+
+
+class IntroDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["ACCEPTED", "DECLINED"]
+    consent_to_exchange_contact: bool = False
+
+
+class NetworkOptIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    opted_in: bool

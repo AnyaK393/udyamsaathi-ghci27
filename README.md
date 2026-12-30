@@ -256,33 +256,42 @@ The application is designed to reduce barriers associated with language, literac
 
 ## Project Structure
 
-Proposed repository structure:
-
 ```text
-udyamsaathi/
-├── mobile/
-│   ├── app/
-│   ├── components/
-│   ├── services/
-│   ├── hooks/
-│   └── assets/
-│
+udyamsaathi-ghci27/
 ├── backend/
-│   ├── main.py
-│   ├── config.py
-│   ├── routers/
-│   ├── services/
-│   ├── engines/
-│   ├── schemas/
-│   ├── database/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── db.py
+│   │   ├── schemas.py
+│   │   ├── security.py
+│   │   ├── seed.py
+│   │   ├── voice.py
+│   │   ├── business.py
+│   │   ├── capital.py
+│   │   ├── documents.py
+│   │   └── network.py
 │   ├── knowledge/
-│   └── templates/
-│
-├── tests/
-├── demo/
+│   ├── tests/
+│   ├── .env.example
+│   ├── requirements.in
+│   ├── requirements.lock
+│   └── README.md
+├── mobile/
+│   ├── src/
+│   │   ├── app/
+│   │   └── services/
+│   ├── assets/
+│   ├── tests/
+│   └── package.json
+├── contracts/
+│   ├── openapi.json
+│   └── phase-examples.json
 ├── docs/
+│   ├── evaluation.csv
+│   ├── rights_register.csv
+│   ├── phase6-backend-checks.md
+│   └── submission-handoff.md
 ├── .gitignore
-├── .env.example
 └── README.md
 ```
 
@@ -296,25 +305,21 @@ udyamsaathi/
 - Python 3.11+
 - Git
 - Expo Go or a compatible Android emulator
-- Tesseract OCR
-- Gemini API key
-- Groq API key
+- Tesseract OCR (`eng`, `mar`, `hin`) and WeasyPrint system dependencies
+- Optional: Gemini API key, Groq API key, and two team-controlled WhatsApp test numbers (backend-only `.env`)
 
 ### Clone the Repository
 
 ```bash
-git clone <repository-url>
-cd udyamsaathi
+git clone https://github.com/AnyaK393/udyamsaathi-ghci27.git
+cd udyamsaathi-ghci27
 ```
 
 ### Backend Setup
 
-Once the backend scaffold is available:
-
 ```bash
 cd backend
-
-python -m venv .venv
+python3.11 -m venv .venv
 ```
 
 Activate the virtual environment.
@@ -334,27 +339,45 @@ source .venv/bin/activate
 Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.lock
 ```
 
-Create a local `.env` file using the provided environment template.
+Optionally copy `backend/.env.example` to `backend/.env` for live provider or WhatsApp handoff checks (defaults work offline with labeled fixtures):
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key
-GROQ_API_KEY=your_groq_api_key
-DATABASE_URL=sqlite:///./udyamsaathi.db
+APP_ENV=demo
+DEMO_SYNTHETIC_ONLY=true
+ALLOW_REAL_ID_UPLOADS=false
+ALLOW_PAID_API=false
+DEMO_DB_NAME=demo.sqlite3
+GROQ_API_KEY=
+GEMINI_API_KEY=
+DEMO_FOUNDER_E164=
+DEMO_SUPPLIER_E164=
+```
+
+Seed the synthetic demo database (prints local demo passwords once):
+
+```bash
+python -m app.seed
 ```
 
 Start the backend:
 
 ```bash
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Run backend tests:
+
+```bash
+python -m pytest -q
 ```
 
 FastAPI documentation:
 
 ```text
-http://localhost:8000/docs
+http://127.0.0.1:8000/docs
 ```
 
 ### Mobile Application Setup
@@ -364,14 +387,12 @@ Open a separate terminal:
 ```bash
 cd mobile
 npm install
-npx expo start
+EXPO_PUBLIC_API_URL=https://<your-private-https-backend> npx expo start
 ```
 
-Configure the mobile application's backend URL to point to the running FastAPI server.
+Omit `EXPO_PUBLIC_API_URL` to run the offline fixture preview. For physical-device live testing, use a private HTTPS tunnel/endpoint to the running FastAPI server (the mobile client enforces HTTPS). Run mobile API tests with `npm test`.
 
-For physical-device testing, use the development machine's reachable network address rather than `localhost`.
-
-Never commit `.env` files or API credentials to GitHub.
+Never commit `.env` files, phone numbers, demo passwords, or API credentials to GitHub.
 
 ---
 

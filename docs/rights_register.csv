@@ -1,0 +1,17 @@
+component,version_or_source,license_or_terms_evidence,usage,review_status
+FastAPI,0.170.1,installed package metadata MIT,backend API,metadata checked
+Pydantic,2.14.4,installed package metadata MIT,input validation,metadata checked
+SQLAlchemy,2.1.10,installed package metadata MIT,SQLite ORM,metadata checked
+Uvicorn,0.58.0,installed package metadata BSD-3-Clause,local server,metadata checked
+HTTPX,0.29.0,installed package metadata BSD-3-Clause,provider HTTP client,metadata checked
+Pillow,13.0.0,installed package metadata MIT-CMU,image resizing,metadata checked
+WeasyPrint,70.0,upstream BSD-3-Clause https://github.com/Kozea/WeasyPrint/blob/main/LICENSE,local PDF,upstream license checked; transitive dependencies pending
+Tesseract,5.5.6,upstream Apache-2.0 https://github.com/tesseract-ocr/tesseract,local OCR,upstream code license checked; traineddata/package rights pending
+Noto Sans,installed local font,local font package metadata not checked,PDF text,font rights review pending
+Groq Whisper,whisper-large-v3-turbo,hosted terms and account limits not captured,synthetic audio only,team account review pending
+Gemini,gemini-2.5-flash,hosted terms and account limits not captured,approved synthetic text only,team account review pending
+multilingual-e5-small,revision 614241f622f53c4eeff9890bdc4f31cfecc418b3,model card cited in master spec; exact local tokenizer absent,stored weights not active,redistribution and exact files review pending
+DFS PMMY,G1 official URL in source_manifest.json,link plus original short summary,amount-band guidance,availability unverified
+MSME PMEGP,G2 official URL in source_manifest.json,link plus original short summary,historical guidance,availability unverified
+KVIC PMEGP,G3 official URL in source_manifest.json,link only,application status reference,availability unverified
+WhatsApp click-to-chat,official Help Center link format,service terms not attested,external user-tapped link,team rights review pending
