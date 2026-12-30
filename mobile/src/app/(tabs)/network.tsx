@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
-import { Tabs, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useFounder } from "../../Founder";
 import { Card, Page, green, useLabel } from "../../ui";
 import {
@@ -223,14 +223,8 @@ function Introduction({
 }
 
 export default function Network() {
-  const t = useLabel();
   const [retry, reload] = useState(0);
-  return (
-    <>
-      <Tabs.Screen options={{ title: t("ओळखी", "Network") }} />
-      <Directory key={retry} refresh={() => reload((n) => n + 1)} />
-    </>
-  );
+  return <Directory key={retry} refresh={() => reload((n) => n + 1)} />;
 }
 
 function Directory({ refresh }: { refresh: () => void }) {

@@ -194,6 +194,7 @@ function Workspace({
             borderWidth: 1,
             borderColor: green,
             borderRadius: 10,
+            minHeight: 50,
             padding: 12,
             color: green,
             fontSize: 18,

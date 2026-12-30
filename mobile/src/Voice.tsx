@@ -52,6 +52,7 @@ export function Voice({
   const t = useLabel();
   const lang = t("mr", "en");
   const [text, edit] = useState("");
+  const [textConsent, allowText] = useState(false);
   const [consent, allow] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -209,23 +210,32 @@ export function Voice({
                 onPress={() => change(sample)}
               />
             )}
-            <Text>
-              {t("मजकूर लिहा किंवा दुरुस्त करा", "Type or edit transcript")}
-            </Text>
-            <TextInput
-              multiline
-              accessibilityLabel={t("कल्पना", "Idea")}
-              editable={!busy}
-              value={text}
-              onChangeText={change}
-              style={[input, { minHeight: 100, textAlignVertical: "top" }]}
-            />
-            <Button
-              disabled={busy || !text.trim()}
-              title={t("माहिती तपासा", "Review facts")}
-              onPress={() => run(review)}
-            />
           </>
+        )}
+        <Text>{t("मजकूर लिहा किंवा दुरुस्त करा", "Type or edit transcript")}</Text>
+        <TextInput
+          multiline
+          accessibilityLabel={t("कल्पना", "Idea")}
+          editable={!busy}
+          value={text}
+          onChangeText={change}
+          style={[input, { minHeight: 100, textAlignVertical: "top" }]}
+        />
+        {client && !consent && !textConsent ? (
+          <Button
+            disabled={busy || !text.trim()}
+            title={t(
+              "फक्त मजकुरावर क्लाउड प्रक्रिया करण्यास संमती द्या",
+              "Allow cloud processing of typed text only",
+            )}
+            onPress={() => allowText(true)}
+          />
+        ) : (
+          <Button
+            disabled={busy || !text.trim()}
+            title={t("माहिती तपासा", "Review facts")}
+            onPress={() => run(review)}
+          />
         )}
         {saved && (
           <Text accessibilityLiveRegion="polite">
@@ -258,6 +268,13 @@ export function Voice({
                 />
                 <Button
                   light
+                  label={
+                    labels[i] +
+                    " · " +
+                    (accepted
+                      ? t("पुष्टी झाली", "Confirmed")
+                      : t("पुष्टी करा", "Confirm"))
+                  }
                   disabled={busy || accepted || value === null}
                   title={
                     accepted
