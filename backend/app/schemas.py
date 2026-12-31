@@ -86,6 +86,27 @@ class Transcription(BaseModel):
     fallback_reason: str | None = None
 
 
+class ChatMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ConversationTurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=24)
+    language: Literal["mr", "hi", "en"] = "mr"
+    synthetic_acknowledged: Literal[True]
+
+
+class ConversationTurnResponse(BaseModel):
+    mode: Literal["live"] = "live"
+    reply: str
+    language: Literal["mr", "hi", "en"]
+    ready_for_summary: bool = False
+
+
 class Health(BaseModel):
     status: Literal["ready"]
     synthetic_only: Literal[True] = True

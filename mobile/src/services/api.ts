@@ -130,7 +130,7 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") ? 30000 : 12000,
+      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") ? 30000 : 12000,
     );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {
@@ -395,6 +395,26 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
         return result.transcript;
+      },
+      async conversationTurn(
+        message: string,
+        history: { role: "user" | "assistant"; content: string }[],
+        language: "mr" | "hi" | "en" = "mr",
+      ) {
+        const result = await post<{
+          mode: "live";
+          reply: string;
+          language: "mr" | "hi" | "en";
+          ready_for_summary: boolean;
+        }>("conversation/turn", {
+          message,
+          history,
+          language,
+          synthetic_acknowledged: true,
+        });
+        if (typeof result.reply !== "string" || !result.reply.trim())
+          throw Error("CONVERSATION_PROVIDER_ERROR");
+        return result;
       },
       async extract(text: string, profile_revision: number, language: "mr" | "hi" | "en" = "mr") {
         const result = await post<{

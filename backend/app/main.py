@@ -16,6 +16,8 @@ from .db import DocumentPack, DocumentScan, FounderProfile, FounderTask, Introdu
 from .schemas import (
     ApiError,
     ConfirmFields,
+    ConversationTurnRequest,
+    ConversationTurnResponse,
     ErrorDetail,
     Extraction,
     ExtractText,
@@ -36,6 +38,7 @@ from .schemas import (
     NetworkOptIn,
 )
 from .security import hash_password, token_hash, valid_password
+from .conversation import ConversationError, converse
 from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
@@ -199,6 +202,28 @@ def create_app(engine):
         if profile.revision != body.profile_revision:
             raise HTTPException(409)
         return extract(body.text, body.synthetic_acknowledged, body.language)
+
+    @app.post("/api/v1/conversation/turn", response_model=ConversationTurnResponse,
+              responses={s: {"model": ApiError} for s in (401, 403, 422, 429, 502, 503)})
+    def conversation_turn(body: ConversationTurnRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        network = db.get(NetworkProfile, login.user_id)
+        user = db.get(User, login.user_id)
+        founder_name = network.display_name if network and network.display_name else (user.username if user else "Founder")
+        city = network.city if network and network.city else ""
+        try:
+            return converse(
+                message=body.message,
+                history=[turn.model_dump() for turn in body.history],
+                language=body.language,
+                founder_name=founder_name,
+                city=city,
+                known_fields=profile.confirmed_fields or {},
+            )
+        except ConversationError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
 
     @app.post("/api/v1/voice/transcribe", response_model=Transcription,
               responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 429, 502, 503)})

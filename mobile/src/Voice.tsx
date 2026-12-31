@@ -1,16 +1,19 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useEffect, useContext, useRef, useCallback } from "react";
 import { Text, TextInput, View } from "react-native";
 import * as Speech from "expo-speech";
 import { File, Paths } from "expo-file-system";
-import { Button, Card, Feedback, Language, useLabel } from "./ui";
+import { Button, Card, Feedback, Language, colors, useLabel } from "./ui";
 import { Recorder } from "./Recorder";
 import {
   type SessionClient,
   type Profile,
-  type Fields,
   fixture,
 } from "./services/api";
-import { keys, sample, parseField, display } from "./services/facts";
+import {
+  greetingMessage,
+  trimHistory,
+  type ConversationMessage,
+} from "./services/conversation";
 
 function storage() {
   return new File(Paths.document, "sunita-p1.json");
@@ -33,17 +36,20 @@ export function loadFixture(): Profile {
   }
   return fixture;
 }
-const input = {
+
+const inputStyle = {
   borderWidth: 1,
-  borderRadius: 10,
+  borderColor: colors.border,
+  backgroundColor: colors.surface,
+  color: colors.text,
+  borderRadius: 12,
   padding: 12,
-  minHeight: 50,
-  fontSize: 17,
+  minHeight: 54,
+  fontSize: 16,
 };
+
 export function Voice({
   client,
-  profile,
-  save,
 }: {
   client: SessionClient | null;
   profile: Profile;
@@ -51,279 +57,249 @@ export function Voice({
 }) {
   const t = useLabel();
   const lang = useContext(Language).code;
-  const [text, edit] = useState("");
-  const [textConsent, allowText] = useState(false);
+  const [text, setText] = useState("");
   const [consent, allow] = useState(false);
-  const [busy, wait] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const [reply, respond] = useState("");
-  const [questions, setQuestions] = useState<string[]>([]);
-  const [answer, setAnswer] = useState("");
   const [slow, setSlow] = useState(false);
-  const [draft, set] = useState<Record<string, string>>({});
-  const [confirmed, approve] = useState<Fields>({});
-  const [saved, done] = useState(false);
+  const [messages, setMessages] = useState<ConversationMessage[]>([]);
+  const sendingRef = useRef(false);
+  const messagesRef = useRef<ConversationMessage[]>([]);
+  const nextIdRef = useRef(1);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   useEffect(
     () => () => {
       void Speech.stop();
     },
     [],
   );
-  function change(value: string) {
-    edit(value);
-    respond("");
-    setQuestions([]);
-    approve({});
-    fail("");
-    done(false);
-    void Speech.stop();
-  }
-  async function run(action: () => Promise<void>) {
-    wait(true);
-    fail("");
-    try {
-      await action();
-      return true;
-    } catch (e) {
+
+  const openingGreeting = greetingMessage(client?.full_name, lang);
+  const thread: ConversationMessage[] = [
+    { id: "greeting", role: "assistant", content: openingGreeting },
+    ...messages,
+  ];
+  const latestReply = [...thread].reverse().find((m) => m.role === "assistant")?.content ?? openingGreeting;
+
+  const formatError = useCallback(
+    (e: unknown) => {
       const code = e instanceof Error ? e.message : "";
       const isTimeout = e instanceof Error && e.name === "AbortError";
-      fail(
-        code === "STT_NOT_CONFIGURED"
-          ? t("सर्व्हरवर Sarvam की जोडलेली नाही.", "Sarvam STT is not configured on the backend.", "सर्वर पर Sarvam कुंजी कॉन्फ़िगर नहीं है।")
-          : code === "STT_AUTH_ERROR"
-          ? t("Sarvam ऑथेंटिकेशन अयशस्वी. सर्व्हर की तपासा.", "Sarvam authentication failed. Check the backend API key.", "Sarvam प्रमाणीकरण विफल रहा। सर्वर कुंजी जाँचें।")
-          : code === "STT_INVALID_AUDIO" || code === "INVALID_INPUT"
-          ? t("हा आवाज स्पष्ट नाही किंवा अयोग्य आहे. ३० सेकंदांपर्यंत पुन्हा बोला.", "Audio could not be transcribed. Record a clear clip (max 30 seconds).", "ऑडियो स्पष्ट नहीं है या अमान्य है। 30 सेकंड तक फिर से रिकॉर्ड करें।")
-          : code === "UPLOAD_TOO_LARGE"
-          ? t("रेकॉर्डिंग खूप मोठे आहे (कमाल ५ MB).", "Recording is too large (5 MB max).", "रिकॉर्डिंग बहुत बड़ी है (अधिकतम 5 MB)।")
-          : code === "STT_QUOTA_EXCEEDED"
-          ? t("Sarvam मर्यादा किंवा क्रेडिट संपले आहेत. थोड्या वेळाने पुन्हा प्रयत्न करा.", "Sarvam rate limit or quota reached. Retry shortly.", "Sarvam सीमा या क्रेडिट समाप्त हो गए हैं। थोड़ी देर बाद प्रयास करें।")
-          : code === "STT_NETWORK_ERROR" || isTimeout
-          ? t("Sarvam सेवेशी संपर्क झाला नाही. नेटवर्क तपासा आणि पुन्हा प्रयत्न करा.", "Could not reach transcription service. Check network and retry.", "ट्रांसक्रिप्शन सेवा से संपर्क नहीं हो सका। नेटवर्क जाँचें और फिर प्रयास करें।")
-          : code === "STT_PROVIDER_ERROR" || code === "MODE" || code === "TRANSCRIPT" || code === "TRANSCRIPTION_UNAVAILABLE"
-          ? t("लिप्यंतरण अयशस्वी झाले. पुन्हा प्रयत्न करा किंवा खाली लिहा.", "Transcription failed. Retry or type below.", "लिप्यंतरण विफल रहा। फिर प्रयास करें या नीचे लिखें।")
-          : code === "UNAUTHENTICATED"
-          ? t("सत्र संपले आहे. पुन्हा लॉगिन करा.", "Session expired. Sign in again.", "सत्र समाप्त हो गया है। फिर से साइन इन करें।")
-          : code === "STALE"
-          ? t("प्रोफाइल बदलले. पुन्हा लॉगिन करा.", "Profile changed. Sign in again.", "प्रोफ़ाइल बदल गई है। फिर से साइन इन करें।")
-          : code
-          ? `${t("प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.", "Request failed. Retry or sign in again.", "अनुरोध विफल रहा। फिर प्रयास करें या साइन इन करें।")} (${code})`
-          : t("प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.", "Request failed. Retry or sign in again.", "अनुरोध विफल रहा। फिर प्रयास करें या साइन इन करें।"),
-      );
-      return false;
-    } finally {
-      wait(false);
-    }
-  }
-  async function review(source = text) {
-    const result = client
-      ? await client.extract(source.trim(), profile.profile_revision, lang)
-      : {
-          proposed_patch:
-            text.trim() === sample
-              ? {
-                  product: "पापड",
-                  available_capital_paise: 2000000,
-                  price_paise: 5000,
-                }
-              : {},
-          response_text: t(
-            "नमुना · उत्पादन, बचत आणि किंमत तपासा किंवा भरा.",
-            "Fixture · Check or enter product, savings and price.",
-          ),
+      if (code === "STT_NOT_CONFIGURED")
+        return t("सर्व्हरवर Sarvam की जोडलेली नाही.", "Sarvam STT is not configured on the backend.", "सर्वर पर Sarvam कुंजी कॉन्फ़िगर नहीं है।");
+      if (code === "STT_AUTH_ERROR")
+        return t("Sarvam ऑथेंटिकेशन अयशस्वी. सर्व्हर की तपासा.", "Sarvam authentication failed. Check the backend API key.", "Sarvam प्रमाणीकरण विफल रहा। सर्वर कुंजी जाँचें।");
+      if (code === "STT_INVALID_AUDIO" || code === "INVALID_INPUT")
+        return t("हा आवाज स्पष्ट नाही किंवा माहिती अयोग्य आहे. पुन्हा प्रयत्न करा.", "Could not process that input. Try again clearly.", "यह इनपुट संसाधित नहीं हो सका। स्पष्ट रूप से फिर प्रयास करें।");
+      if (code === "UPLOAD_TOO_LARGE")
+        return t("रेकॉर्डिंग खूप मोठे आहे (कमाल ५ MB).", "Recording is too large (5 MB max).", "रिकॉर्डिंग बहुत बड़ी है (अधिकतम 5 MB)।");
+      if (code === "STT_QUOTA_EXCEEDED")
+        return t("Sarvam मर्यादा किंवा क्रेडिट संपले आहेत. थोड्या वेळाने पुन्हा प्रयत्न करा.", "Sarvam rate limit or quota reached. Retry shortly.", "Sarvam सीमा या क्रेडिट समाप्त हो गए हैं। थोड़ी देर बाद प्रयास करें।");
+      if (code === "STT_NETWORK_ERROR" || isTimeout)
+        return t("सेवेशी संपर्क झाला नाही. नेटवर्क तपासा आणि पुन्हा प्रयत्न करा.", "Could not reach the service. Check network and retry.", "सेवा से संपर्क नहीं हो सका। नेटवर्क जाँचें और फिर प्रयास करें।");
+      if (code === "CONVERSATION_NOT_CONFIGURED")
+        return t("सर्व्हरवर Gemini की जोडलेली नाही.", "Gemini is not configured on the backend.", "सर्वर पर Gemini कुंजी कॉन्फ़िगर नहीं है।");
+      if (code === "CONVERSATION_AUTH_ERROR")
+        return t("Gemini ऑथेंटिकेशन अयशस्वी. सर्व्हर की तपासा.", "Gemini authentication failed. Check the backend API key.", "Gemini प्रमाणीकरण विफल रहा। सर्वर कुंजी जाँचें।");
+      if (code === "CONVERSATION_QUOTA_EXCEEDED")
+        return t("Gemini मर्यादा संपली आहे. थोड्या वेळाने पुन्हा प्रयत्न करा.", "Gemini rate limit or quota reached. Retry shortly.", "Gemini सीमा समाप्त हो गई है। थोड़ी देर बाद प्रयास करें।");
+      if (code === "CONVERSATION_NETWORK_ERROR")
+        return t("Gemini सेवेशी संपर्क झाला नाही. पुन्हा प्रयत्न करा.", "Could not reach Gemini. Check connection and retry.", "Gemini सेवा से संपर्क नहीं हो सका। फिर प्रयास करें।");
+      if (code === "CONVERSATION_PROVIDER_ERROR")
+        return t("सध्या उत्तर तयार करता आले नाही. पुन्हा प्रयत्न करा.", "Could not generate a reply right now. Please retry.", "अभी उत्तर तैयार नहीं हो सका। फिर प्रयास करें।");
+      if (code === "UNAUTHENTICATED")
+        return t("सत्र संपले आहे. पुन्हा लॉगिन करा.", "Session expired. Sign in again.", "सत्र समाप्त हो गया है। फिर से साइन इन करें।");
+      if (code === "MODE" || code === "TRANSCRIPT" || code === "STT_PROVIDER_ERROR" || code === "TRANSCRIPTION_UNAVAILABLE")
+        return t("लिप्यंतरण अयशस्वी झाले. पुन्हा प्रयत्न करा किंवा खाली लिहा.", "Transcription failed. Retry or type below.", "लिप्यंतरण विफल रहा। फिर प्रयास करें या नीचे लिखें।");
+      return code
+        ? `${t("प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.", "Request failed. Retry or sign in again.", "अनुरोध विफल रहा। फिर प्रयास करें या साइन इन करें।")} (${code})`
+        : t("प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.", "Request failed. Retry or sign in again.", "अनुरोध विफल रहा। फिर प्रयास करें या साइन इन करें।");
+    },
+    [t],
+  );
+
+  const sendMessage = useCallback(
+    async (rawText: string) => {
+      const cleaned = rawText.trim();
+      if (!client || !cleaned || sendingRef.current) return false;
+      sendingRef.current = true;
+      setBusy(true);
+      fail("");
+      void Speech.stop();
+
+      const priorHistory = trimHistory([
+        { id: "greeting", role: "assistant", content: greetingMessage(client.full_name, lang) },
+        ...messagesRef.current,
+      ]);
+      const userId = `u-${nextIdRef.current++}`;
+      const userTurn: ConversationMessage = { id: userId, role: "user", content: cleaned };
+      setMessages((prev) => [...prev, userTurn]);
+      setText("");
+
+      try {
+        const result = await client.conversationTurn(cleaned, priorHistory, lang);
+        const replyTurn: ConversationMessage = {
+          id: `a-${nextIdRef.current++}`,
+          role: "assistant",
+          content: result.reply,
         };
-    set(
-      Object.fromEntries(
-        keys.map((k) => [k, display(k, result.proposed_patch[k])]),
-      ),
-    );
-    approve({});
-    respond(result.response_text);
-    setQuestions("questions" in result && Array.isArray(result.questions) ? result.questions : []);
-    done(false);
-  }
-  async function submit() {
-    const next = client
-      ? await client.confirm(confirmed, profile.profile_revision)
-      : {
-          ...profile,
-          profile_revision: profile.profile_revision + 1,
-          confirmed_fields: { ...profile.confirmed_fields, ...confirmed },
-        };
-    if (!client) storeFixture(next);
-    save(next);
-    change("");
-    setAnswer("");
-    done(true);
-  }
-  async function replay() {
+        setMessages((prev) => [...prev, replyTurn]);
+        return true;
+      } catch (e) {
+        // Restore the unsent text so the founder can retry without retyping.
+        setMessages((prev) => prev.filter((m) => m.id !== userId));
+        setText(cleaned);
+        fail(formatError(e));
+        return false;
+      } finally {
+        sendingRef.current = false;
+        setBusy(false);
+      }
+    },
+    [client, formatError, lang],
+  );
+
+  const handleVoiceUpload = useCallback(
+    async (uri: string, bytes: Uint8Array) => {
+      if (!client || !consent || sendingRef.current) return false;
+      setBusy(true);
+      fail("");
+      let transcript = "";
+      try {
+        transcript = await client.transcribe(uri, lang, bytes);
+      } catch (e) {
+        setBusy(false);
+        fail(formatError(e));
+        return false;
+      }
+      setBusy(false);
+      // Automatically submit the Sarvam transcript to the same Gemini conversation engine.
+      await sendMessage(transcript);
+      // Return true once transcription succeeded so the temp audio file is cleared.
+      return true;
+    },
+    [client, consent, formatError, lang, sendMessage],
+  );
+
+  async function replay(content: string) {
     try {
       const voices = await Speech.getAvailableVoicesAsync();
-      const voice = voices.find(v => v.identifier === process.env.EXPO_PUBLIC_VERIFIED_VOICE_ID && v.language.toLowerCase().startsWith(lang))
-        ?? voices.find(v => v.language.toLowerCase().startsWith(lang));
+      const voice =
+        voices.find(
+          (v) =>
+            v.identifier === process.env.EXPO_PUBLIC_VERIFIED_VOICE_ID &&
+            v.language.toLowerCase().startsWith(lang),
+        ) ?? voices.find((v) => v.language.toLowerCase().startsWith(lang));
       if (!voice) throw Error();
       await Speech.stop();
-      Speech.speak(reply, {
+      Speech.speak(content, {
         voice: voice.identifier,
         language: voice.language,
         rate: slow ? 0.75 : 1,
-        onError: () => fail(t("आवाज उपलब्ध नाही.", "Speech unavailable.")),
+        onError: () => fail(t("आवाज उपलब्ध नाही.", "Speech unavailable.", "आवाज़ उपलब्ध नहीं है।")),
       });
     } catch {
       fail(
         t(
           "तपासलेला ऑफलाइन आवाज उपलब्ध नाही. मजकूर वाचा.",
           "No verified offline voice. Read the text above.",
+          "सत्यापित ऑफ़लाइन आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।",
         ),
       );
     }
   }
-  const labels = [
-    t("उत्पादन", "Product"),
-    t("बचत (₹)", "Savings (₹)"),
-    t("प्रति पाकीट किंमत (₹)", "Price per pack (₹)"),
-  ];
+
   return (
-    <>
-      <Card title={t("तुमची कल्पना सांगा", "Tell me your idea")}>
-        <Text>
-          {t(
-            "फक्त काल्पनिक माहिती वापरा. ओळख किंवा संपर्क माहिती देऊ नका.",
-            "Use fictional data only. Omit identity and contact details.",
+    <Card title={t("तुमचा सहसंस्थापक", "Your Co-Founder", "आपका सह-संस्थापक")}>
+      <Text style={{ color: colors.muted, fontSize: 13 }}>
+        {t(
+          "फक्त काल्पनिक माहिती वापरा. ओळख किंवा संपर्क माहिती देऊ नका.",
+          "Use fictional data only. Omit identity and contact details.",
+          "केवल काल्पनिक जानकारी उपयोग करें। पहचान या संपर्क विवरण न दें।",
+        )}
+      </Text>
+
+      <View style={{ gap: 10 }}>
+        {thread.map((turn) => {
+          const isUser = turn.role === "user";
+          return (
+            <View
+              key={turn.id}
+              style={{
+                alignSelf: isUser ? "flex-end" : "flex-start",
+                maxWidth: "92%",
+                backgroundColor: isUser ? colors.secondary : colors.background,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 14,
+                padding: 12,
+                gap: 4,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.heading }}>
+                {isUser
+                  ? client?.full_name || t("तुम्ही", "You", "आप")
+                  : t("उद्यमसाथी", "UdyamSaathi", "उद्यमसाथी")}
+              </Text>
+              <Text style={{ fontSize: 16, lineHeight: 23, color: colors.text }}>
+                {turn.content}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Button light title={t("ऐकून घ्या", "Listen", "सुनें")} onPress={() => { void replay(latestReply); }} />
+        <Button light title={t("थांबवा", "Stop speech", "आवाज़ रोकें")} onPress={() => { void Speech.stop(); }} />
+        <Button
+          light
+          title={slow ? t("सामान्य वेग", "Normal speed", "सामान्य गति") : t("हळू आवाज", "Slower", "धीमी गति")}
+          onPress={() => setSlow(!slow)}
+        />
+      </View>
+
+      <Recorder
+        disabled={busy}
+        onLocalAction={() => fail("")}
+        upload={client && consent ? handleVoiceUpload : undefined}
+      />
+
+      {client && !consent && (
+        <Button
+          title={t(
+            "आवाज व क्लाउड संभाषणास संमती आहे",
+            "Allow voice and cloud conversation",
+            "आवाज़ और क्लाउड बातचीत की अनुमति दें",
           )}
-        </Text>
-        <Recorder
-          disabled={busy}
-          onLocalAction={() => fail("")}
-          upload={
-            client && consent
-              ? (uri, bytes) =>
-                  run(async () =>
-                    change(await client.transcribe(uri, lang, bytes)),
-                  )
-              : undefined
-          }
+          onPress={() => allow(true)}
         />
-        {client && !consent && (
-          <Button
-            title={t(
-              "रेकॉर्डिंग व क्लाउड प्रक्रियेस संमती आहे",
-              "I consent to recording and cloud processing",
-            )}
-            onPress={() => allow(true)}
-          />
-        )}
-        {!client && (
-          <>
-            <Text>
-              {t(
-                "नमुना · फक्त रेकॉर्डिंग ऐकता येईल. मजकूर लिहा.",
-                "Offline preview only. Type or load the sample.",
-              )}
-            </Text>
-            <Button
-              light
-              disabled={busy}
-              title={t("सुनीताचा नमुना वापरा", "Load Sunita’s sample")}
-              onPress={() => change(sample)}
-            />
-          </>
-        )}
-        <Text>{t("मजकूर लिहा किंवा दुरुस्त करा", "Type or edit transcript")}</Text>
-        <TextInput
-          multiline
-          accessibilityLabel={t("कल्पना", "Idea")}
-          editable={!busy}
-          value={text}
-          onChangeText={change}
-          style={[input, { minHeight: 100, textAlignVertical: "top" }]}
-        />
-        {client && !consent && !textConsent ? (
-          <Button
-            disabled={busy || !text.trim()}
-            title={t(
-              "फक्त मजकुरावर क्लाउड प्रक्रिया करण्यास संमती द्या",
-              "Allow cloud processing of typed text only",
-            )}
-            onPress={() => allowText(true)}
-          />
-        ) : (
-          <Button
-            disabled={busy || !text.trim()}
-            title={t("माहिती तपासा", "Review facts")}
-            onPress={() => run(review)}
-          />
-        )}
-        {saved && (
-          <Text accessibilityLiveRegion="polite">
-            {t("माहिती जतन झाली", "Profile saved")} · {profile.profile_revision}
-          </Text>
-        )}
-      </Card>
-      {!!reply && (
-        <Card title={t("प्रस्तावित माहिती", "Proposed facts")}>
-          <Text>{reply}</Text>
-          {questions.map((question, i) => <Text key={i}>{i + 1}. {question}</Text>)}
-          {!!questions.length && <>
-            <TextInput multiline accessibilityLabel={t("अधिक माहिती", "Answer a follow-up question")} placeholder={t("उत्तर लिहा", "Type your answer")} value={answer} onChangeText={setAnswer} style={[input, { minHeight: 70 }]} />
-            <Button light disabled={busy || !answer.trim()} title={t("उत्तर जोडा आणि पुन्हा तपासा", "Add answer and review again")} onPress={() => {
-              const combined = text.trim() + " " + answer.trim();
-              edit(combined); setAnswer("");
-              void run(() => review(combined));
-            }} />
-          </>}
-          <Button light title={t("ऐकून घ्या", "Listen")} onPress={replay} />
-          <Button light title={t("आवाज थांबवा", "Stop speech")} onPress={() => { void Speech.stop(); }} />
-          <Button light title={slow ? t("सामान्य वेग", "Normal speed") : t("हळू आवाज", "Slower speech")} onPress={() => setSlow(!slow)} />
-          {keys.map((k, i) => {
-            const value = parseField(k, draft[k]);
-            const accepted = confirmed[k] !== undefined;
-            return (
-              <View key={k} style={{ gap: 8 }}>
-                <Text>{labels[i]}</Text>
-                <TextInput
-                  style={input}
-                  accessibilityLabel={labels[i]}
-                  editable={!busy}
-                  keyboardType={i ? "decimal-pad" : "default"}
-                  value={draft[k]}
-                  onChangeText={(v) => {
-                    set({ ...draft, [k]: v });
-                    const next = { ...confirmed };
-                    delete next[k];
-                    approve(next);
-                  }}
-                />
-                <Button
-                  light
-                  label={
-                    labels[i] +
-                    " · " +
-                    (accepted
-                      ? t("पुष्टी झाली", "Confirmed")
-                      : t("पुष्टी करा", "Confirm"))
-                  }
-                  disabled={busy || accepted || value === null}
-                  title={
-                    accepted
-                      ? t("पुष्टी झाली", "Confirmed")
-                      : t("पुष्टी करा", "Confirm")
-                  }
-                  onPress={() =>
-                    value !== null && approve({ ...confirmed, [k]: value })
-                  }
-                />
-              </View>
-            );
-          })}
-          <Button
-            disabled={busy || !Object.keys(confirmed).length}
-            title={t("प्रोफाइल जतन करा", "Save profile")}
-            onPress={() => run(submit)}
-          />
-        </Card>
       )}
+
+      <TextInput
+        multiline
+        accessibilityLabel={t("तुमचा संदेश", "Your message", "आपका संदेश")}
+        placeholder={t("तुमचा व्यवसाय किंवा उत्तर लिहा…", "Share your business idea or reply…", "अपना व्यवसाय विचार या उत्तर लिखें…")}
+        placeholderTextColor={colors.muted}
+        editable={!busy}
+        value={text}
+        onChangeText={setText}
+        style={[inputStyle, { minHeight: 72, textAlignVertical: "top" }]}
+      />
+
+      <Button
+        disabled={busy || !text.trim() || !client || !consent}
+        title={t("पाठवा", "Send", "भेजें")}
+        onPress={() => {
+          void sendMessage(text);
+        }}
+      />
+
       <Feedback busy={busy} error={error} />
-    </>
+    </Card>
   );
 }
