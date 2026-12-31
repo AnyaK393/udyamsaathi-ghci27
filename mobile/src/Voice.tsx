@@ -1,6 +1,11 @@
 import { useState, useEffect, useContext, useRef, useCallback } from "react";
-import { Text, TextInput, View } from "react-native";
-import * as Speech from "expo-speech";
+import { Platform, Text, TextInput, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import {
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioPlayerStatus,
+} from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { Button, Card, Feedback, Language, colors, useLabel } from "./ui";
 import { Recorder } from "./Recorder";
@@ -14,6 +19,7 @@ import {
   trimHistory,
   type ConversationMessage,
 } from "./services/conversation";
+import { formatTtsError, ttsCacheKey } from "./services/tts";
 
 function storage() {
   return new File(Paths.document, "sunita-p1.json");
@@ -35,6 +41,34 @@ export function loadFixture(): Profile {
     /* First run */
   }
   return fixture;
+}
+
+function prefsFile() {
+  return new File(Paths.document, "tts-prefs.json");
+}
+function loadMutedPref(): boolean {
+  try {
+    const raw = JSON.parse(prefsFile().textSync());
+    return raw?.muted === true;
+  } catch {
+    return false;
+  }
+}
+function saveMutedPref(muted: boolean) {
+  try {
+    prefsFile().write(JSON.stringify({ muted }));
+  } catch {
+    /* Non-fatal if storage is unavailable (e.g. web preview). */
+  }
+}
+function deleteFileQuietly(uri: string | null) {
+  if (!uri) return;
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    /* Cache file may already be gone. */
+  }
 }
 
 const inputStyle = {
@@ -60,22 +94,57 @@ export function Voice({
   const [text, setText] = useState("");
   const [consent, allow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [speakingLoading, setSpeakingLoading] = useState(false);
   const [error, fail] = useState("");
+  const [ttsError, setTtsError] = useState("");
   const [slow, setSlow] = useState(false);
+  const [muted, setMuted] = useState<boolean>(() => loadMutedPref());
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
+
   const sendingRef = useRef(false);
   const messagesRef = useRef<ConversationMessage[]>([]);
   const nextIdRef = useRef(1);
+  const playSeqRef = useRef(0);
+  const lastAutoSpokenIdRef = useRef<string | null>(null);
+  const cachedAudioRef = useRef<{ key: string; uri: string } | null>(null);
+  const loadedUriRef = useRef<string | null>(null);
+  const slowRef = useRef(slow);
+
+  const player = useAudioPlayer(null);
+  const playerStatus = useAudioPlayerStatus(player);
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
 
-  useEffect(
-    () => () => {
-      void Speech.stop();
-    },
-    [],
+  useEffect(() => {
+    slowRef.current = slow;
+    try {
+      player.setPlaybackRate(slow ? 0.8 : 1.0);
+    } catch {
+      /* Ignore when player has no loaded clip yet. */
+    }
+  }, [player, slow]);
+
+  const stopPlayback = useCallback(() => {
+    playSeqRef.current += 1;
+    setSpeakingLoading(false);
+    try {
+      player.pause();
+    } catch {
+      /* Player may already be idle. */
+    }
+  }, [player]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopPlayback();
+        deleteFileQuietly(cachedAudioRef.current?.uri ?? null);
+        cachedAudioRef.current = null;
+        loadedUriRef.current = null;
+      };
+    }, [stopPlayback]),
   );
 
   const openingGreeting = greetingMessage(client?.full_name, lang);
@@ -83,7 +152,8 @@ export function Voice({
     { id: "greeting", role: "assistant", content: openingGreeting },
     ...messages,
   ];
-  const latestReply = [...thread].reverse().find((m) => m.role === "assistant")?.content ?? openingGreeting;
+  const latestAssistant = [...thread].reverse().find((m) => m.role === "assistant");
+  const latestReply = latestAssistant?.content ?? openingGreeting;
 
   const formatError = useCallback(
     (e: unknown) => {
@@ -122,6 +192,84 @@ export function Voice({
     [t],
   );
 
+  const playReply = useCallback(
+    async (content: string) => {
+      if (!client || Platform.OS === "web") return;
+      const key = ttsCacheKey(content, lang);
+      const seq = playSeqRef.current + 1;
+      playSeqRef.current = seq;
+      setTtsError("");
+
+      try {
+        player.pause();
+      } catch {
+        /* Idle player */
+      }
+
+      try {
+        let targetUri =
+          cachedAudioRef.current?.key === key ? cachedAudioRef.current.uri : null;
+        if (targetUri && !new File(targetUri).exists) {
+          targetUri = null;
+          cachedAudioRef.current = null;
+        }
+        if (!targetUri) {
+          setSpeakingLoading(true);
+          const bytes = await client.speak(content, lang, 1.0);
+          if (seq !== playSeqRef.current) return;
+          const file = new File(Paths.cache, `tts-${key}.mp3`);
+          file.write(bytes);
+          if (cachedAudioRef.current && cachedAudioRef.current.uri !== file.uri) {
+            deleteFileQuietly(cachedAudioRef.current.uri);
+          }
+          cachedAudioRef.current = { key, uri: file.uri };
+          targetUri = file.uri;
+        }
+        if (seq !== playSeqRef.current) return;
+        await setAudioModeAsync({
+          allowsRecording: false,
+          playsInSilentMode: true,
+        });
+        if (loadedUriRef.current !== targetUri) {
+          player.replace(targetUri);
+          loadedUriRef.current = targetUri;
+        } else {
+          await player.seekTo(0);
+        }
+        player.setPlaybackRate(slowRef.current ? 0.8 : 1.0);
+        player.play();
+      } catch (e) {
+        if (seq !== playSeqRef.current) return;
+        const code = e instanceof Error ? e.message : "";
+        const isTimeout = e instanceof Error && e.name === "AbortError";
+        setTtsError(formatTtsError(code, isTimeout, t));
+      } finally {
+        if (seq === playSeqRef.current) {
+          setSpeakingLoading(false);
+        }
+      }
+    },
+    [client, lang, player, t],
+  );
+
+  // Automatically play each new AI reply once when unmuted and cloud consent is enabled.
+  useEffect(() => {
+    if (!client || !consent || muted || !latestAssistant) return;
+    if (latestAssistant.id === "greeting") return;
+    if (lastAutoSpokenIdRef.current === latestAssistant.id) return;
+    lastAutoSpokenIdRef.current = latestAssistant.id;
+    void playReply(latestAssistant.content);
+  }, [client, consent, latestAssistant, muted, playReply]);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      saveMutedPref(next);
+      if (next) stopPlayback();
+      return next;
+    });
+  }, [stopPlayback]);
+
   const sendMessage = useCallback(
     async (rawText: string) => {
       const cleaned = rawText.trim();
@@ -129,7 +277,8 @@ export function Voice({
       sendingRef.current = true;
       setBusy(true);
       fail("");
-      void Speech.stop();
+      setTtsError("");
+      stopPlayback();
 
       const priorHistory = trimHistory([
         { id: "greeting", role: "assistant", content: greetingMessage(client.full_name, lang) },
@@ -150,7 +299,6 @@ export function Voice({
         setMessages((prev) => [...prev, replyTurn]);
         return true;
       } catch (e) {
-        // Restore the unsent text so the founder can retry without retyping.
         setMessages((prev) => prev.filter((m) => m.id !== userId));
         setText(cleaned);
         fail(formatError(e));
@@ -160,12 +308,13 @@ export function Voice({
         setBusy(false);
       }
     },
-    [client, formatError, lang],
+    [client, formatError, lang, stopPlayback],
   );
 
   const handleVoiceUpload = useCallback(
     async (uri: string, bytes: Uint8Array) => {
       if (!client || !consent || sendingRef.current) return false;
+      stopPlayback();
       setBusy(true);
       fail("");
       let transcript = "";
@@ -177,41 +326,18 @@ export function Voice({
         return false;
       }
       setBusy(false);
-      // Automatically submit the Sarvam transcript to the same Gemini conversation engine.
       await sendMessage(transcript);
-      // Return true once transcription succeeded so the temp audio file is cleared.
       return true;
     },
-    [client, consent, formatError, lang, sendMessage],
+    [client, consent, formatError, lang, sendMessage, stopPlayback],
   );
 
-  async function replay(content: string) {
-    try {
-      const voices = await Speech.getAvailableVoicesAsync();
-      const voice =
-        voices.find(
-          (v) =>
-            v.identifier === process.env.EXPO_PUBLIC_VERIFIED_VOICE_ID &&
-            v.language.toLowerCase().startsWith(lang),
-        ) ?? voices.find((v) => v.language.toLowerCase().startsWith(lang));
-      if (!voice) throw Error();
-      await Speech.stop();
-      Speech.speak(content, {
-        voice: voice.identifier,
-        language: voice.language,
-        rate: slow ? 0.75 : 1,
-        onError: () => fail(t("आवाज उपलब्ध नाही.", "Speech unavailable.", "आवाज़ उपलब्ध नहीं है।")),
-      });
-    } catch {
-      fail(
-        t(
-          "तपासलेला ऑफलाइन आवाज उपलब्ध नाही. मजकूर वाचा.",
-          "No verified offline voice. Read the text above.",
-          "सत्यापित ऑफ़लाइन आवाज़ उपलब्ध नहीं है। ऊपर लिखा संदेश पढ़ें।",
-        ),
-      );
-    }
-  }
+  const handleLocalAudioAction = useCallback(() => {
+    stopPlayback();
+    fail("");
+  }, [stopPlayback]);
+
+  const activeTtsError = ttsError || playerStatus.error || "";
 
   return (
     <Card title={t("तुमचा सहसंस्थापक", "Your Co-Founder", "आपका सह-संस्थापक")}>
@@ -254,8 +380,33 @@ export function Voice({
       </View>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Button light title={t("ऐकून घ्या", "Listen", "सुनें")} onPress={() => { void replay(latestReply); }} />
-        <Button light title={t("थांबवा", "Stop speech", "आवाज़ रोकें")} onPress={() => { void Speech.stop(); }} />
+        <Button
+          light
+          disabled={speakingLoading || !client || !consent}
+          title={
+            speakingLoading
+              ? t("आवाज तयार होत आहे…", "Loading audio…", "आवाज़ तैयार हो रही है…")
+              : t("पुन्हा ऐका", "Replay", "फिर सुनें")
+          }
+          onPress={() => {
+            void playReply(latestReply);
+          }}
+        />
+        <Button
+          light
+          disabled={!playerStatus.playing && !speakingLoading}
+          title={t("थांबवा", "Stop speech", "आवाज़ रोकें")}
+          onPress={stopPlayback}
+        />
+        <Button
+          light
+          title={
+            muted
+              ? t("आवाज सुरू करा", "Unmute", "आवाज़ चालू करें")
+              : t("म्यूट करा", "Mute", "म्यूट करें")
+          }
+          onPress={toggleMute}
+        />
         <Button
           light
           title={slow ? t("सामान्य वेग", "Normal speed", "सामान्य गति") : t("हळू आवाज", "Slower", "धीमी गति")}
@@ -263,9 +414,15 @@ export function Voice({
         />
       </View>
 
+      {!!activeTtsError && (
+        <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 14 }}>
+          {activeTtsError}
+        </Text>
+      )}
+
       <Recorder
         disabled={busy}
-        onLocalAction={() => fail("")}
+        onLocalAction={handleLocalAudioAction}
         upload={client && consent ? handleVoiceUpload : undefined}
       />
 

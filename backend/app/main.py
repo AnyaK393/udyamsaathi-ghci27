@@ -26,6 +26,7 @@ from .schemas import (
     Login,
     Signup,
     SessionInfo,
+    SpeechRequest,
     Transcription,
     BusinessScenario,
     BusinessResponse,
@@ -39,6 +40,7 @@ from .schemas import (
 )
 from .security import hash_password, token_hash, valid_password
 from .conversation import ConversationError, converse
+from .tts import TtsError, synthesize
 from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
@@ -244,6 +246,21 @@ def create_app(engine):
             return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
         except SttError as exc:
             return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+
+    @app.post("/api/v1/voice/speak",
+              responses={200: {"content": {"audio/mpeg": {}}}, **{s: {"model": ApiError} for s in (401, 403, 422, 429, 502, 503)}})
+    def voice_speak(body: SpeechRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        try:
+            audio = synthesize(body.text, body.language, body.pace)
+        except TtsError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+        return Response(
+            audio,
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
 
     @app.post("/api/v1/business/analyze")
     def business_analyze(body: BusinessScenario, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):

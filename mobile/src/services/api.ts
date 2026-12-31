@@ -130,7 +130,7 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") ? 30000 : 12000,
+      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") || path.endsWith("/voice/speak") ? 30000 : 12000,
     );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {
@@ -156,6 +156,13 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-")
           throw Error("PDF");
+        return bytes as T;
+      }
+      if (path === "/api/v1/voice/speak") {
+        if (res.headers.get("content-type")?.split(";")[0] !== "audio/mpeg")
+          throw Error("AUDIO");
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!bytes.length) throw Error("AUDIO");
         return bytes as T;
       }
       return res.status === 204 ? (undefined as T) : await res.json();
@@ -395,6 +402,13 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
         return result.transcript;
+      },
+      async speak(text: string, language: "mr" | "hi" | "en", pace = 1.0) {
+        return request<Uint8Array>("/api/v1/voice/speak", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language, pace }),
+        });
       },
       async conversationTurn(
         message: string,

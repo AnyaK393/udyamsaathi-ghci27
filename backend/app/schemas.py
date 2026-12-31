@@ -107,6 +107,13 @@ class ConversationTurnResponse(BaseModel):
     ready_for_summary: bool = False
 
 
+class SpeechRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=8000)
+    language: Literal["mr", "hi", "en"] = "mr"
+    pace: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
 class Health(BaseModel):
     status: Literal["ready"]
     synthetic_only: Literal[True] = True
