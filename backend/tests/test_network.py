@@ -222,7 +222,7 @@ def test_network_http_auth_recipient_cancel_block_notifications_and_rate_limit(t
         assert client.get('/api/v1/notifications').status_code == 401
 
         profiles = client.get('/api/v1/network/profiles', headers=founder).json()['profiles']
-        supplier_card = next(p for p in profiles if p['display_name'] == 'Demo Packaging Supplier')
+        supplier_card = next(p for p in profiles if p['display_name'] == 'Mogra Packs')
         supplier_id = supplier_card['id']
 
         # Invalid UUID and missing consent return 422.
@@ -293,4 +293,60 @@ def test_network_http_auth_recipient_cancel_block_notifications_and_rate_limit(t
         )
         assert limited.status_code == 429
         assert limited.json()['error']['code'] == 'RATE_LIMITED'
+    engine.dispose()
+
+
+def test_directory_auth_catalog_and_network_upgrade(tmp_path):
+    from fastapi.testclient import TestClient
+    from app.db import NetworkProfile
+    from app.network_catalog import NetworkListing
+
+    engine = database(tmp_path / 'directory.sqlite3')
+    credentials = seed(engine)
+    client = TestClient(create_app(engine))
+    path = '/api/v1/network/profiles'
+
+    def login(name):
+        result = client.post('/api/v1/auth/login', json={'username': name, 'password': credentials[name]})
+        return {'Authorization': 'Bearer ' + result.json()['access_token']}
+
+    assert client.get(path).status_code == 401
+    for name in ('mentor_demo', 'supplier'):
+        assert client.get(path, headers=login(name)).status_code == 403
+    headers = login('sunita')
+    before = client.get(path, headers=headers).json()
+    rows = before['directory']
+    assert len({p['id'] for p in rows}) == len(rows) == 40
+    assert sum(p['role'] == 'mentor' for p in rows) == 15
+    assert len({p['city'] for p in rows if p['role'] == 'supplier'}) == 11
+    assert not any(p['display_name'].startswith('Demo ') for p in rows)
+    assert all(p['demo'] and p['opted_in'] and set(p['details']['specialty']) == {'en', 'hi', 'mr'} for p in rows)
+    assert all(p['details']['years'] > 0 if p['role'] == 'mentor' else
+               p['details']['price'] > 0 and p['details']['minimum'] > 0 for p in rows)
+    assert not any(key in str(rows) for key in ('phone', 'password', 'email', 'token', 'username'))
+    with Session(engine) as db, db.begin():
+        user = db.query(User).filter_by(username='supplier').one()
+        original = user.password_hash
+        mentor = db.query(User).filter_by(username='mentor_food_demo').one()
+        db.get(NetworkProfile, mentor.id).display_name = 'Demo Food Mentor'
+        db.get(NetworkProfile, user.id).display_name = 'Existing business'
+        db.delete(db.get(NetworkListing, user.id))
+        db.get(NetworkProfile, rows[0]['id']).blocked = True
+        db.get(NetworkProfile, rows[1]['id']).opted_in = False
+    assert seed(engine, network_only=True) == {}
+    assert seed(engine, network_only=True) == {}
+    after = client.get(path, headers=headers).json()['directory']
+    assert len(after) == 38
+    assert not {rows[0]['id'], rows[1]['id']} & {p['id'] for p in after}
+    with Session(engine) as db:
+        user = db.query(User).filter_by(username='supplier').one()
+        assert db.get(NetworkProfile, user.id).display_name == 'Existing business'
+        mentor = db.query(User).filter_by(username='mentor_food_demo').one()
+        assert db.get(NetworkProfile, mentor.id).display_name == 'Vidya More'
+        assert user.password_hash == original and db.query(NetworkListing).count() == 40
+    signup = client.post('/api/v1/auth/signup', json=dict(full_name='New Founder', username='new_founder',
+                         password='example-password', city='Delhi', language='hi', role='founder'))
+    assert signup.status_code == 201
+    fresh = client.get(path, headers={'Authorization': 'Bearer ' + signup.json()['access_token']}).json()
+    assert fresh['directory'] == after and fresh['introductions_enabled'] is False
     engine.dispose()

@@ -1,44 +1,139 @@
 import { useCallback, useRef, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { File, Paths } from "expo-file-system";
+import { NetworkDirectory } from "../../NetworkDirectory";
 import { useFounder } from "../../Founder";
-import { Card, Page, Button, Feedback, green, useLabel } from "../../ui";
 import {
-  demoDirectory,
+  Card,
+  Page,
+  Button,
+  Feedback,
+  green,
+  useLabel,
+  colors,
+} from "../../ui";
+import {
+  connectionHistory,
+  prepareWhatsApp,
   withRequestStatus,
-  whatsappDraft,
+  type Introduction,
   type NetworkProfile,
   type SessionClient,
 } from "../../services/api";
 
-function Notifications({ client }: { client: SessionClient }) {
+function Notifications({
+  client,
+  seen,
+  setSeen,
+}: {
+  client: SessionClient;
+  seen: string[];
+  setSeen: (ids: string[]) => void;
+}) {
   const t = useLabel();
-  const file = new File(Paths.document, `notifications-${client.username}.json`);
-  const [seen, setSeen] = useState<string[]>(() => {
-    try { const saved = JSON.parse(file.textSync()); return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []; }
-    catch { return []; }
-  });
-  const [events, setEvents] = useState<Awaited<ReturnType<SessionClient["notifications"]>>>([]);
+  const [events, setEvents] = useState<
+    Awaited<ReturnType<SessionClient["notifications"]>>
+  >([]);
   const [error, setError] = useState(false);
-  const load = useCallback(() => client.notifications().then(setEvents).then(() => setError(false)).catch(() => setError(true)), [client]);
-  useFocusEffect(useCallback(() => {
-    void load();
-    const timer = setInterval(() => { void load(); }, 15000);
-    return () => clearInterval(timer);
-  }, [load]));
-  const unread = events.filter(event => !seen.includes(event.id)).length;
-  return <Card title={t("घडामोडी", "Activity") + (unread ? ` · ${unread} ${t("नवीन", "new")}` : "")}>
-    <Button light title={t("घडामोडी पुन्हा मिळवा", "Refresh activity")} onPress={() => { void load(); }} />
-    {error && <Text accessibilityRole="alert">{t("घडामोडी मिळाल्या नाहीत.", "Could not load activity.")}</Text>}
-    {!events.length && !error && <Text>{t("अद्याप घडामोडी नाहीत.", "No activity yet.")}</Text>}
-    {events.slice(-5).reverse().map(event => <Text key={event.id}>{event.event === "NEW_REQUEST" ? t("नवीन ओळखीची विनंती", "New introduction request") : event.event === "ACCEPTED" ? t("ओळख स्वीकारली", "Introduction accepted") : event.event === "DECLINED" ? t("ओळख नाकारली", "Introduction declined") : t("ओळखीची स्थिती बदलली", "Introduction status changed")}</Text>)}
-    {unread > 0 && <Button light title={t("वाचलेले म्हणून चिन्हांकित करा", "Mark activity read")} onPress={() => {
-      const ids = [...new Set([...seen, ...events.map(event => event.id)])];
-      setSeen(ids);
-      try { file.write(JSON.stringify(ids)); } catch { /* In-memory state still works. */ }
-    }} />}
-  </Card>;
+  const load = useCallback(
+    () =>
+      client
+        .notifications()
+        .then(setEvents)
+        .then(() => setError(false))
+        .catch(() => setError(true)),
+    [client],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      const timer = setInterval(() => {
+        void load();
+      }, 15000);
+      return () => clearInterval(timer);
+    }, [load]),
+  );
+  const unread = events.filter((event) => !seen.includes(event.id)).length;
+  return (
+    <Card
+      title={
+        t("घडामोडी", "Activity", "गतिविधि") +
+        (unread ? ` · ${unread} ${t("नवीन", "new", "नई")}` : "")
+      }
+    >
+      <Button
+        light
+        title={t("घडामोडी पुन्हा मिळवा", "Refresh activity", "गतिविधि ताज़ा करें")}
+        onPress={() => {
+          void load();
+        }}
+      />
+      {error && (
+        <Text accessibilityRole="alert">
+          {t(
+            "घडामोडी मिळाल्या नाहीत.",
+            "Could not load activity.",
+            "गतिविधि नहीं मिली।",
+          )}
+        </Text>
+      )}
+      {!events.length && !error && (
+        <Text>
+          {t(
+            "अद्याप घडामोडी नाहीत.",
+            "No activity yet.",
+            "अभी कोई गतिविधि नहीं है।",
+          )}
+        </Text>
+      )}
+      {events
+        .slice(-5)
+        .reverse()
+        .map((event) => (
+          <Text key={event.id}>
+            {event.event === "NEW_REQUEST"
+              ? t(
+                  "नवीन ओळखीची विनंती",
+                  "New introduction request",
+                  "नया परिचय अनुरोध",
+                )
+              : event.event === "ACCEPTED"
+                ? t(
+                    "ओळख स्वीकारली",
+                    "Introduction accepted",
+                    "परिचय स्वीकार किया",
+                  )
+                : event.event === "DECLINED"
+                  ? t(
+                      "ओळख नाकारली",
+                      "Introduction declined",
+                      "परिचय अस्वीकार किया",
+                    )
+                  : t(
+                      "ओळखीची स्थिती बदलली",
+                      "Introduction status changed",
+                      "परिचय की स्थिति बदली",
+                    )}
+          </Text>
+        ))}
+      {unread > 0 && (
+        <Button
+          light
+          title={t(
+            "वाचलेले म्हणून चिन्हांकित करा",
+            "Mark activity read",
+            "पढ़ा हुआ चिह्नित करें",
+          )}
+          onPress={() => {
+            const ids = [
+              ...new Set([...seen, ...events.map((event) => event.id)]),
+            ];
+            setSeen(ids);
+          }}
+        />
+      )}
+    </Card>
+  );
 }
 
 function Control({
@@ -101,286 +196,684 @@ function Control({
   );
 }
 
-function Introduction({
+type Operation = {
+  busy: boolean;
+  run: (id: string, action: () => Promise<unknown>) => Promise<void>;
+  errorFor: (id: string) => string;
+};
+
+function useNetworkError() {
+  const t = useLabel();
+  return (code: string) => {
+    switch (code) {
+      case "":
+        return "";
+      case "UNAUTHENTICATED":
+        return t(
+          "सत्र संपले. पुन्हा लॉग इन करा.",
+          "Session expired. Sign in again.",
+          "सत्र समाप्त हुआ। फिर लॉग इन करें।",
+        );
+      case "RATE_LIMITED":
+        return t(
+          "२४ तासांत पाच विनंत्यांची मर्यादा आहे.",
+          "Limit reached. You can send five requests in 24 hours.",
+          "24 घंटे में पाँच अनुरोधों की सीमा है।",
+        );
+      case "INVALID_INPUT":
+        return t(
+          "संदेशातून फोन, ईमेल व ओळख क्रमांक काढा.",
+          "Remove contact details, links and ID numbers from the message.",
+          "संदेश से संपर्क जानकारी, लिंक और पहचान संख्या हटाएँ।",
+        );
+      case "STALE":
+      case "FORBIDDEN":
+      case "NOT_FOUND":
+        return t(
+          "स्थिती बदलली आहे. यादी पुन्हा मिळवा.",
+          "Access or status changed. Refresh the list.",
+          "स्थिति या अनुमति बदल गई है। सूची ताज़ा करें।",
+        );
+      default:
+        return t(
+          "जोडणी तपासा व पुन्हा प्रयत्न करा.",
+          "Check your connection and retry.",
+          "कनेक्शन जाँचें और फिर प्रयास करें।",
+        );
+    }
+  };
+}
+
+function RequestForm({
   person,
-  number,
-  client,
+  operation,
 }: {
   person: NetworkProfile;
-  number: number;
-  client: SessionClient | null;
+  operation: Operation;
 }) {
   const t = useLabel();
+  const [open, setOpen] = useState(false);
+  const [message, edit] = useState("");
   const [consent, check] = useState(false);
-  const [status, setStatus] = useState<
-    "new" | "pending" | "accepted" | "declined" | "withdrawn"
-  >(person.status ?? "new");
-  const [introId, setIntroId] = useState(person.intro_id);
-  const [canHandoff, setCanHandoff] = useState(person.can_handoff === true);
+  const { client } = useFounder();
+  if (!client) return null;
+  if (!open)
+    return (
+      <Button
+        title={t("ओळखीची विनंती करा", "Request Connection", "संपर्क का अनुरोध करें")}
+        disabled={operation.busy}
+        onPress={() => setOpen(true)}
+      />
+    );
+  const label = t(
+    "परिचय संदेश (ऐच्छिक)",
+    "Introduction (optional)",
+    "परिचय संदेश (वैकल्पिक)",
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <Text>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        multiline
+        maxLength={300}
+        value={message}
+        editable={!operation.busy}
+        onChangeText={(v) => {
+          edit(v);
+          check(false);
+        }}
+        style={{
+          minHeight: 96,
+          padding: 12,
+          borderWidth: 1,
+          borderRadius: 12,
+          borderColor: colors.muted,
+          color: colors.text,
+          fontSize: 16,
+          textAlignVertical: "top",
+        }}
+      />
+      <Text>
+        {message.length}/300 ·{" "}
+        {t(
+          "संपर्क, ओळख व आर्थिक तपशील लिहू नका.",
+          "Leave out contact, identity and financial details.",
+          "संपर्क, पहचान और वित्तीय जानकारी न लिखें।",
+        )}
+      </Text>
+      <Control
+        checked={consent}
+        disabled={operation.busy}
+        onPress={() => check(!consent)}
+        label={t(
+          "माझे नाव, व्यवसाय, शहर आणि संदेश पाठवण्यास व स्वीकृतीनंतर संपर्क शेअर करण्यास मी सहमत आहे.",
+          "I agree to share my name, business, city and message, and exchange contact details only after acceptance.",
+          "मैं नाम, व्यवसाय, शहर और संदेश साझा करने और स्वीकृति के बाद ही संपर्क साझा करने के लिए सहमत हूँ।",
+        )}
+      />
+      <Button
+        disabled={operation.busy || !consent}
+        title={t("विनंती पाठवा", "Send request", "अनुरोध भेजें")}
+        onPress={() =>
+          operation.run(person.id, () =>
+            client.requestIntroduction(
+              person.id,
+              consent,
+              person.role,
+              message,
+            ),
+          )
+        }
+      />
+      <Button
+        light
+        disabled={operation.busy}
+        title={t("रद्द करा", "Cancel", "रद्द करें")}
+        onPress={() => {
+          check(false);
+          edit("");
+          setOpen(false);
+        }}
+      />
+      <Feedback busy={false} error={operation.errorFor(person.id)} />
+    </View>
+  );
+}
+
+function WhatsAppPreview({
+  row,
+  client,
+  disabled,
+}: {
+  row: Introduction;
+  client: SessionClient;
+  disabled: boolean;
+}) {
+  const t = useLabel();
+  const [open, setOpen] = useState(false);
+  const [draft, edit] = useState(() =>
+    t(
+      "नमस्कार! आपली ओळख उद्यमसाथीवर झाली.",
+      "Hello, we connected through UdyamSaathi.",
+      "नमस्ते! हमारा परिचय उद्यमसाथी पर हुआ।",
+    ),
+  );
+  const [consent, check] = useState(false);
   const [busy, wait] = useState(false);
-  const [failed, fail] = useState(false);
+  const [result, show] = useState("");
+  const active = useRef(false);
   const locked = useRef(false);
-  const supplier = person.role === "supplier";
-  const alias =
-    (supplier ? t("पुरवठादार", "Supplier") : t("मार्गदर्शक", "Mentor")) +
-    " · " +
-    String(number).padStart(2, "0");
-  const draft = client ? "Hello, we connected through UdyamSaathi." : supplier
+  useFocusEffect(
+    useCallback(() => {
+      active.current = true;
+      return () => {
+        active.current = false;
+      };
+    }, []),
+  );
+  const simulated = row.handoff_mode === "simulated";
+  const label = simulated
     ? t(
-        "नमस्कार! उद्यमसाथीवरून संपर्क करत आहे. लहान ऑर्डरसाठी पॅकिंगचे दर कळवाल का?",
-        "Hello from UdyamSaathi! Could you share packaging rates for a small order?",
+        "WhatsApp चॅट · नमुना",
+        "Chat on WhatsApp · Simulation",
+        "WhatsApp चैट · डेमो",
       )
-    : t(
-        "नमस्कार! उद्यमसाथीवरून संपर्क करत आहे. पहिल्या विक्रीसाठी मार्गदर्शन कराल का?",
-        "Hello from UdyamSaathi! Could you advise me on planning my first sale?",
-      );
-  const approved = status === "accepted";
-  async function act() {
-    if (!consent || locked.current || (!approved && status !== "new")) return;
+    : t("WhatsApp वर चॅट करा", "Chat on WhatsApp", "WhatsApp पर चैट करें");
+  async function confirm() {
+    if (locked.current || disabled || !consent) return;
     locked.current = true;
     wait(true);
-    fail(false);
-    check(false);
+    show("");
     try {
-      if (approved) {
-        await Linking.openURL(client && introId ? await client.handoff(introId) : whatsappDraft(draft, consent, approved));
-      } else if (client) {
-        const intro = await client.requestIntroduction(person.id, consent, person.role);
-        setIntroId(intro.intro_id);
-        setCanHandoff(intro.can_handoff);
-        setStatus(intro.status === "ACCEPTED" ? "accepted" : "pending");
-      } else setStatus("accepted");
-    } catch {
-      fail(true);
+      const url = await prepareWhatsApp(row, draft, consent, client.handoff);
+      if (!active.current) return;
+      if (url === null) {
+        show("simulated");
+        return;
+      }
+      try {
+        await Linking.openURL(url);
+      } catch {
+        show("app");
+      }
+    } catch (e) {
+      show(
+        e instanceof Error && e.message === "UNAUTHENTICATED"
+          ? "expired"
+          : "access",
+      );
     } finally {
       locked.current = false;
-      wait(false);
+      if (active.current) {
+        check(false);
+        wait(false);
+      }
     }
   }
   return (
-    <Card title={person.display_name || alias}>
-      {!!person.trade && <Text>{person.trade} · {person.city} · {person.language}</Text>}
-      {!!person.match_reason && <Text>{person.match_reason}</Text>}
-      <Text>
-        {t(
-          "स्वेच्छेने सहभागी · संपर्क तपशील लपवले आहेत",
-          "Opted in · Contact details hidden",
-        )}
-      </Text>
-      {status === "pending" ? (
-        <Text accessibilityLiveRegion="polite">
-          {t(
-            "विनंती पाठवली. संमतीची प्रतीक्षा आहे.",
-            "Request sent. Awaiting approval.",
-          )}
+    <View style={{ gap: 10 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: disabled || busy, expanded: open }}
+        disabled={disabled || busy}
+        onPress={() => {
+          setOpen(!open);
+          show("");
+          check(false);
+        }}
+        style={{
+          minHeight: 52,
+          justifyContent: "center",
+          padding: 12,
+          borderRadius: 14,
+          backgroundColor: "#11643B",
+        }}
+      >
+        <Text
+          style={{
+            color: "white",
+            fontWeight: "700",
+            textAlign: "center",
+            fontSize: 16,
+          }}
+        >
+          {label}
         </Text>
-      ) : status === "declined" ? (
-        <Text>{t("विनंती नाकारली.", "Request declined.")}</Text>
-      ) : status === "withdrawn" ? (
-        <Text>{t("ओळख मागे घेतली.", "Introduction withdrawn.")}</Text>
-      ) : (
+      </Pressable>
+      {open && (
         <>
-          {approved && (
-            <View
-              style={{
-                backgroundColor: "#f7f5ee",
-                borderRadius: 12,
-                padding: 16,
-                gap: 10,
-              }}
-            >
-              <Text style={{ fontWeight: "700", color: green }}>
-                {client
-                  ? t("विनंती स्वीकारली", "Request accepted")
-                  : t("नमुना स्वीकृती", "Simulated acceptance")}
-              </Text>
-              <Text style={{ fontWeight: "700" }}>
-                {t("WhatsApp मसुदा", "WhatsApp draft")}
-              </Text>
-              <Text selectable>{draft}</Text>
-              <Text>{client
-                ? t("WhatsApp मध्ये संदेश तपासा. तो आपोआप पाठवला जाणार नाही.", "Review the message in WhatsApp. Nothing sends automatically.")
-                : t("WhatsApp मध्ये तुम्ही प्राप्तकर्ता निवडा. संदेश आपोआप पाठवला जाणार नाही.", "Choose a recipient in WhatsApp. Nothing sends automatically.")}</Text>
-              {client && !canHandoff && <Text>{t("नियंत्रित संपर्क क्रमांक उपलब्ध झाल्यावरच WhatsApp उघडेल.", "WhatsApp unlocks when both controlled contact numbers are available.")}</Text>}
-            </View>
-          )}
+          <Text>
+            {simulated
+              ? t(
+                  "फक्त नमुना. WhatsApp उघडणार नाही व संदेश पाठवला जाणार नाही.",
+                  "Simulation only. No phone number, app launch or message delivery.",
+                  "केवल डेमो। कोई नंबर नहीं, WhatsApp नहीं खुलेगा और संदेश नहीं जाएगा।",
+                )
+              : t(
+                  "WhatsApp मध्ये तपासा आणि स्वतः पाठवा.",
+                  "Review the draft in WhatsApp. You choose whether to send.",
+                  "WhatsApp में मसौदा जाँचें। भेजना आपका निर्णय है।",
+                )}
+          </Text>
+          <Text>{t("ऐच्छिक संदेश", "Optional message", "वैकल्पिक संदेश")}</Text>
+          <TextInput
+            multiline
+            maxLength={300}
+            accessibilityLabel={t(
+              "WhatsApp मसुदा",
+              "WhatsApp draft",
+              "WhatsApp मसौदा",
+            )}
+            value={draft}
+            editable={!busy && !disabled}
+            onChangeText={(v) => {
+              edit(v);
+              check(false);
+              show("");
+            }}
+            style={{
+              fontSize: 16,
+              color: colors.text,
+              minHeight: 84,
+              padding: 12,
+              borderWidth: 1,
+              borderRadius: 12,
+              borderColor: colors.muted,
+            }}
+          />
           <Control
             checked={consent}
-            disabled={busy}
+            disabled={disabled || busy}
             onPress={() => check(!consent)}
             label={
-              approved
+              simulated
                 ? t(
-                    "हा मसुदा WhatsApp मध्ये उघडण्यास मी सहमत आहे.",
-                    "I consent to opening this draft in WhatsApp.",
-                  )
-                : client
-                  ? t(
-                      "या व्यक्तीला ओळखीची विनंती पाठवण्यास मी सहमत आहे.",
-                      "I consent to sending this introduction request.",
-                    )
-                  : t(
-                      "ही नमुना विनंती करून पाहण्यास मी सहमत आहे.",
-                      "I consent to simulating this request.",
-                    )
-            }
-          />
-          <Control
-            disabled={!consent || busy || (approved && !!client && !canHandoff)}
-            onPress={act}
-            label={
-              busy
-                ? t("कृपया थांबा…", "Please wait…")
-                : approved
-                  ? t("पुष्टी करा आणि WhatsApp उघडा", "Confirm and open WhatsApp")
-                  : client
-                    ? t("ओळखीची विनंती करा", "Request introduction")
-                    : t("नमुना विनंती करा", "Simulate request")
-            }
-          />
-          {failed && (
-            <Text accessibilityRole="alert">
-              {approved
-                ? t(
-                    "WhatsApp उघडले नाही. अ‍ॅप तपासा.",
-                    "Could not open WhatsApp. Check that it is installed.",
+                    "मी नमुना तपासला आहे",
+                    "I reviewed this simulation",
+                    "मैंने डेमो जाँच लिया है",
                   )
                 : t(
-                    "विनंतीची खात्री झाली नाही. जोडणी तपासा.",
-                    "Request unconfirmed. Check your connection.",
-                  )}
+                    "WhatsApp उघडण्यास सहमत आहे",
+                    "I consent to opening WhatsApp",
+                    "मैं WhatsApp खोलने के लिए सहमत हूँ",
+                  )
+            }
+          />
+          <Button
+            disabled={!consent || busy || disabled}
+            onPress={confirm}
+            title={
+              simulated
+                ? t("नमुना तपासा", "Confirm simulation", "डेमो की पुष्टि करें")
+                : t(
+                    "पुष्टी करा व WhatsApp उघडा",
+                    "Confirm and open WhatsApp",
+                    "पुष्टि करें और WhatsApp खोलें",
+                  )
+            }
+          />
+          {result === "simulated" && (
+            <Text accessibilityLiveRegion="polite">
+              {t(
+                "नमुना पूर्ण. कोणताही संदेश पाठवलेला नाही.",
+                "Simulation complete. Nothing was sent.",
+                "डेमो पूरा। कोई संदेश नहीं भेजा गया।",
+              )}
             </Text>
           )}
+          <Feedback
+            busy={busy}
+            error={
+              result === "app"
+                ? t(
+                    "WhatsApp उघडले नाही. ते इन्स्टॉल आहे का तपासा.",
+                    "Could not open WhatsApp. Check that it is installed.",
+                    "WhatsApp नहीं खुला। जाँचें कि यह इंस्टॉल है।",
+                  )
+                : result === "expired"
+                  ? t("पुन्हा लॉग इन करा.", "Sign in again.", "फिर लॉग इन करें।")
+                  : result === "access"
+                    ? t(
+                        "परवानगी तपासता आली नाही. यादी पुन्हा मिळवा.",
+                        "Could not confirm access. Refresh your connections.",
+                        "अनुमति की पुष्टि नहीं हुई। सूची फिर लोड करें।",
+                      )
+                    : ""
+            }
+          />
         </>
       )}
-      {client && introId && (status === "pending" || status === "accepted") && <Button light title={t("विनंती मागे घ्या", "Withdraw introduction")} onPress={async () => {
-        try { await client.withdraw(introId); setStatus("withdrawn"); } catch { fail(true); }
-      }} />}
-    </Card>
+    </View>
+  );
+}
+
+function Connection({
+  row,
+  client,
+  operation,
+}: {
+  row: Introduction;
+  client: SessionClient;
+  operation: Operation;
+}) {
+  const t = useLabel();
+  const [consent, check] = useState(false);
+  const incoming = client.role !== "founder";
+  const status: Record<Introduction["status"], string> = {
+    PENDING: t("प्रलंबित", "Pending", "लंबित"),
+    ACCEPTED: t("स्वीकारले", "Accepted", "स्वीकृत"),
+    DECLINED: t("नाकारले", "Declined", "अस्वीकृत"),
+    CANCELLED: t("मागे घेतली", "Withdrawn", "वापस लिया"),
+    REVOKED: t("संपर्क तोडला", "Disconnected", "संपर्क समाप्त"),
+    EXPIRED: t("मुदत संपली", "Expired", "समय समाप्त"),
+  };
+  const { intro_id: id, other_profile: founder } = row;
+  function act(action: () => Promise<unknown>) {
+    void operation.run(id, action);
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={{ color: colors.heading, fontWeight: "700", fontSize: 17 }}
+      >
+        {incoming
+          ? t("आलेली विनंती", "Incoming", "प्राप्त")
+          : t("पाठवलेली विनंती", "Outgoing", "भेजा गया")}{" "}
+        · {status[row.status]}
+      </Text>
+      {incoming && !!(founder?.trade || founder?.city) && (
+        <Text>
+          {[founder?.trade, founder?.city].filter(Boolean).join(" · ")}
+        </Text>
+      )}
+      {!!row.created_at && (
+        <Text>
+          {t("विनंतीची तारीख", "Requested", "अनुरोध की तारीख")} ·{" "}
+          {new Date(row.created_at * 1000).toLocaleString(
+            t("mr-IN", "en-IN", "hi-IN"),
+          )}
+        </Text>
+      )}
+      {!!row.message && (
+        <Text selectable style={{ color: colors.text, fontSize: 16 }}>
+          {row.message}
+        </Text>
+      )}
+      {row.status === "PENDING" &&
+        (incoming ? (
+          <>
+            <Control
+              checked={consent}
+              disabled={operation.busy}
+              label={t(
+                "संपर्क तपशील शेअर करण्यास सहमत आहे",
+                "I consent to exchanging contact details",
+                "मैं संपर्क साझा करने के लिए सहमत हूँ",
+              )}
+              onPress={() => check(!consent)}
+            />
+            <Button
+              disabled={operation.busy || !consent}
+              title={t("स्वीकारा", "Accept", "स्वीकार करें")}
+              onPress={() => act(() => client.decide(id, "ACCEPTED", consent))}
+            />
+            <Button
+              light
+              disabled={operation.busy}
+              title={t("नकार द्या", "Decline", "अस्वीकार करें")}
+              onPress={() => act(() => client.decide(id, "DECLINED", false))}
+            />
+          </>
+        ) : (
+          <Button
+            light
+            disabled={operation.busy}
+            title={t("विनंती मागे घ्या", "Withdraw request", "अनुरोध वापस लें")}
+            onPress={() => act(() => client.withdraw(id, "PENDING"))}
+          />
+        ))}
+      {row.status === "ACCEPTED" && (
+        <>
+          {(row.can_handoff || row.handoff_mode === "simulated") && (
+            <WhatsAppPreview
+              key={id + row.handoff_mode}
+              row={row}
+              client={client}
+              disabled={operation.busy}
+            />
+          )}
+          <Button
+            light
+            disabled={operation.busy}
+            title={t("संपर्क तोडा", "Disconnect", "संपर्क समाप्त करें")}
+            onPress={() => act(() => client.withdraw(id, "ACCEPTED"))}
+          />
+        </>
+      )}
+      <Feedback busy={false} error={operation.errorFor(id)} />
+    </View>
+  );
+}
+
+type Snapshot = {
+  profiles: NetworkProfile[];
+  enabled: boolean;
+  requests: Introduction[];
+};
+function NetworkAccount({ client }: { client: SessionClient }) {
+  const t = useLabel();
+  const errorText = useNetworkError();
+  const [data, setData] = useState<Snapshot>();
+  const [seen, setSeen] = useState<string[]>([]);
+  const { profile, connect, set } = useFounder();
+  const [failure, setFailure] = useState({ id: "", code: "" });
+  const [busy, wait] = useState(false);
+  const generation = useRef(0);
+  const locked = useRef(false);
+  const founder = client.role === "founder";
+  const [inbox, selectInbox] = useState<"ALL" | "PENDING" | "ACCEPTED">("ALL");
+  const incoming = (data?.requests ?? []).filter(
+    (row) => inbox === "ALL" || row.status === inbox,
+  );
+  const inboxLabels = {
+    ALL: t("सर्व", "All", "सभी"),
+    PENDING: t("प्रलंबित", "Pending", "लंबित"),
+    ACCEPTED: t("स्वीकारले", "Accepted", "स्वीकृत"),
+  };
+  const run = useCallback(
+    async (id = "", action?: () => Promise<unknown>) => {
+      if (locked.current) return;
+      locked.current = true;
+      const epoch = ++generation.current;
+      wait(true);
+      setFailure({ id: "", code: "" });
+      let submitted = false;
+      try {
+        if (action) {
+          await action();
+          submitted = true;
+        }
+        if (epoch !== generation.current) return;
+        const [requests, directory] = await Promise.all([
+          client.requests(),
+          founder
+            ? client.browseNetwork()
+            : Promise.resolve({ profiles: [], enabled: true }),
+        ]);
+        if (epoch === generation.current) setData({ ...directory, requests });
+      } catch (error) {
+        if (epoch !== generation.current) return;
+        const code = error instanceof Error ? error.message : "NETWORK";
+        const clear =
+          submitted ||
+          !id ||
+          code === "UNAUTHENTICATED" ||
+          code === "STALE" ||
+          code === "FORBIDDEN";
+        if (clear) setData(undefined);
+        setFailure({ id: clear ? "" : id, code });
+      } finally {
+        if (epoch === generation.current) {
+          locked.current = false;
+          wait(false);
+        }
+      }
+    },
+    [client, founder],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      void run();
+      return () => {
+        generation.current++;
+        locked.current = false;
+        setData(undefined);
+      };
+    }, [run]),
+  );
+  const operation: Operation = {
+    busy,
+    run,
+    errorFor: (id) => (failure.id === id ? errorText(failure.code) : ""),
+  };
+  const profiles = data ? withRequestStatus(data.profiles, data.requests) : [];
+  const history = data ? connectionHistory(data.profiles, data.requests) : [];
+  return (
+    <Page>
+      <Card
+        title={
+          founder
+            ? t("व्यवसाय ओळखी", "Network", "व्यापार संपर्क")
+            : t("माझ्या ओळखी", "My Connections", "मेरे संपर्क")
+        }
+      >
+        <Text>
+          {t(
+            "संपर्क तपशील शेअर करण्यासाठी दोघांची संमती आवश्यक आहे.",
+            "Both people must consent to share contact details.",
+            "संपर्क साझा करने के लिए दोनों की सहमति ज़रूरी है।",
+          )}
+        </Text>
+        {founder && data && !data.enabled && (
+          <Button
+            disabled={busy}
+            title={t("ओळखी सुरू करा", "Enable introductions", "परिचय चालू करें")}
+            onPress={() => run("", () => client.setOptIn(true))}
+          />
+        )}
+        <Button
+          light
+          disabled={busy}
+          title={
+            failure.code
+              ? t("पुन्हा मिळवा", "Refresh and retry", "फिर से लोड करें")
+              : t("पुन्हा मिळवा", "Refresh", "ताज़ा करें")
+          }
+          onPress={() => run()}
+        />
+        <Feedback
+          busy={busy}
+          error={failure.id === "" ? errorText(failure.code) : ""}
+        />
+        {failure.code === "UNAUTHENTICATED" && (
+          <Button
+            title={t("पुन्हा लॉग इन करा", "Sign in again", "फिर लॉग इन करें")}
+            onPress={() => {
+              set(null);
+              connect(null);
+            }}
+          />
+        )}
+        {!founder && data && (
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            {(["ALL", "PENDING", "ACCEPTED"] as const).map((key) => (
+              <Button
+                key={key}
+                disabled={busy}
+                light={inbox !== key}
+                title={
+                  inboxLabels[key] +
+                  " · " +
+                  data.requests.filter(
+                    (row) => key === "ALL" || row.status === key,
+                  ).length
+                }
+                onPress={() => selectInbox(key)}
+              />
+            ))}
+          </View>
+        )}
+        {!founder && data && !incoming.length && (
+          <Text>
+            {t("अजून विनंत्या नाहीत.", "No requests yet.", "अभी कोई अनुरोध नहीं है।")}
+          </Text>
+        )}
+      </Card>
+      {data && founder && (
+        <NetworkDirectory
+          rows={profiles}
+          history={history}
+          hasBusiness={
+            !!(
+              profile?.confirmed_fields.business_type ||
+              profile?.confirmed_fields.product
+            )
+          }
+          actions={(person) => {
+            const row = person.intro_id
+              ? data.requests.find((r) => r.intro_id === person.intro_id)
+              : undefined;
+            if (row)
+              return (
+                <Connection
+                  key={row.intro_id + row.status}
+                  row={row}
+                  client={client}
+                  operation={operation}
+                />
+              );
+            return data.enabled ? (
+              <RequestForm person={person} operation={operation} />
+            ) : (
+              <Text>
+                {t(
+                  "विनंतीसाठी ओळखी सुरू करा.",
+                  "Enable introductions to request a connection.",
+                  "अनुरोध के लिए परिचय चालू करें।",
+                )}
+              </Text>
+            );
+          }}
+        />
+      )}
+      {data &&
+        !founder &&
+        incoming.map((row) => (
+          <Card
+            key={row.intro_id}
+            title={
+              row.other_profile?.display_name ||
+              t("संस्थापक", "Founder", "संस्थापक")
+            }
+          >
+            <Connection
+              key={row.status}
+              row={row}
+              client={client}
+              operation={operation}
+            />
+          </Card>
+        ))}
+      {data && <Notifications client={client} seen={seen} setSeen={setSeen} />}
+    </Page>
   );
 }
 
 export default function Network() {
-  const [retry, reload] = useState(0);
   const { client } = useFounder();
-  return client && client.role !== "founder" ? <RecipientRequests key={retry} client={client} refresh={() => reload((n) => n + 1)} /> : <Directory key={retry} refresh={() => reload((n) => n + 1)} />;
-}
-
-function RecipientRequests({ client, refresh }: { client: SessionClient; refresh: () => void }) {
-  const t = useLabel();
-  const [rows, setRows] = useState<Awaited<ReturnType<SessionClient["requests"]>>>([]);
-  const [consent, setConsent] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    client.requests().then(data => { if (active) setRows(data); }).catch(() => { if (active) setError(t("विनंत्या मिळाल्या नाहीत.", "Could not load requests.")); });
-    return () => { active = false; };
-  }, [client, t]));
-  async function act(action: () => Promise<unknown>) {
-    setBusy(true); setError("");
-    try { await action(); refresh(); }
-    catch { setError(t("कृती अयशस्वी. पुन्हा प्रयत्न करा.", "Action failed. Retry.")); }
-    finally { setBusy(false); }
-  }
-  return <Page>
-    <Notifications client={client} />
-    <Card title={t("ओळखीच्या विनंत्या", "Introduction requests")}>
-      <Text>{t("स्वीकारल्यावर दोघांचे संपर्क तपशील एकमेकांना मिळू शकतात.", "Accepting lets both parties access each other's contact details.")}</Text>
-      <Button light title={t("पुन्हा मिळवा", "Refresh")} onPress={refresh} />
-      {!rows.length && <Text>{t("सध्या विनंत्या नाहीत.", "No requests yet.")}</Text>}
-    </Card>
-    {rows.map(row => <Card key={row.intro_id} title={row.other_profile?.display_name || t("संस्थापक", "Founder")}>
-      <Text>{row.other_profile?.trade} · {row.status}</Text>
-      {row.status === "PENDING" && <>
-        <Control checked={consent === row.intro_id} label={t("संपर्क शेअर करण्यास संमती", "I consent to contact exchange")} onPress={() => setConsent(consent === row.intro_id ? null : row.intro_id)} />
-        <Button disabled={busy || consent !== row.intro_id} title={t("स्वीकारा", "Accept")} onPress={() => act(() => client.decide(row.intro_id, "ACCEPTED", true))} />
-        <Button light disabled={busy} title={t("नकार द्या", "Decline")} onPress={() => act(() => client.decide(row.intro_id, "DECLINED", false))} />
-      </>}
-      {row.status === "ACCEPTED" && <>
-        {row.can_handoff && <Button title={t("WhatsApp उघडा", "Open WhatsApp")} onPress={() => act(async () => Linking.openURL(await client.handoff(row.intro_id)))} />}
-        {!row.can_handoff && <Text>{t("WhatsApp दुवा अजून उपलब्ध नाही. दोघांची संमती आणि नियंत्रित क्रमांक तपासा.", "WhatsApp is unavailable. Check both opt-ins and controlled numbers.")}</Text>}
-        <Button light title={t("ओळख मागे घ्या", "Revoke introduction")} onPress={() => act(() => client.withdraw(row.intro_id))} />
-      </>}
-    </Card>)}
-    <Feedback busy={busy} error={error} />
-  </Page>;
-}
-
-function Directory({ refresh }: { refresh: () => void }) {
-  const t = useLabel();
-  const { client, profile } = useFounder();
-  const demo = !client && profile?.mode === "fixture";
-  const [rows, show] = useState<NetworkProfile[]>();
-  const [failed, fail] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      show(undefined);
-      fail(false);
-      if (client)
-        Promise.all([client.directory(), client.requests()])
-          .then(([data, requests]) => {
-            if (active) show(withRequestStatus(data, requests));
-          })
-          .catch(() => {
-            if (active) fail(true);
-          });
-      else if (demo) show(demoDirectory);
-      return () => {
-        active = false;
-        show(undefined);
-      };
-    }, [client, demo]),
-  );
-  return (
-    <Page>
-      {client && <Notifications client={client} />}
-      <Card title={t("व्यवसाय ओळखी", "Network")}>
-        <Text>
-          {demo
-            ? t(
-                "ऑफलाइन नमुना · काल्पनिक प्रोफाइल. विनंती पाठवली जात नाही. WhatsApp मात्र खरे अ‍ॅप उघडते.",
-                "Offline demo · Synthetic profiles. Requests are simulated. WhatsApp opens the real app.",
-              )
-            : client
-              ? t(
-                  "ओळखीसाठी दोघांची संमती आवश्यक आहे.",
-                  "Both people must agree to an introduction.",
-                )
-              : t("यादीसाठी लॉग इन करा.", "Sign in to browse the directory.")}
-        </Text>
-        {client && rows && (
-          <Control
-            label={t("यादी पुन्हा मिळवा", "Refresh directory")}
-            onPress={refresh}
-          />
-        )}
-        {failed ? (
-          <Control
-            label={t(
-              "यादी मिळाली नाही. पुन्हा प्रयत्न करा",
-              "Directory unavailable. Retry",
-            )}
-            onPress={refresh}
-          />
-        ) : !rows && client ? (
-          <Text>{t("यादी आणत आहे…", "Loading directory…")}</Text>
-        ) : rows?.length === 0 ? (
-          <Text>
-            {t("सध्या कोणी सहभागी नाही.", "No opted-in profiles yet.")}
-          </Text>
-        ) : null}
-      </Card>
-      {rows?.map((person, i) => (
-        <Introduction
-          key={person.id}
-          person={person}
-          number={i + 1}
-          client={client}
-        />
-      ))}
-    </Page>
-  );
+  return client ? (
+    <NetworkAccount key={client.username} client={client} />
+  ) : null;
 }
