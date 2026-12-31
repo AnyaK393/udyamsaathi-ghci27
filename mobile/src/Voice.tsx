@@ -180,7 +180,19 @@ export function Voice({
             "Use fictional data only. Omit identity and contact details.",
           )}
         </Text>
-        {client && !consent ? (
+        <Recorder
+          disabled={busy}
+          onLocalAction={() => fail("")}
+          upload={
+            client && consent
+              ? (uri) =>
+                  run(async () =>
+                    change(await client.transcribe(uri, lang)),
+                  )
+              : undefined
+          }
+        />
+        {client && !consent && (
           <Button
             title={t(
               "रेकॉर्डिंग व क्लाउड प्रक्रियेस संमती आहे",
@@ -188,35 +200,21 @@ export function Voice({
             )}
             onPress={() => allow(true)}
           />
-        ) : (
+        )}
+        {!client && (
           <>
-            {!client && (
-              <Text>
-                {t(
-                  "नमुना · फक्त रेकॉर्डिंग ऐकता येईल. मजकूर लिहा.",
-                  "Offline preview only. Type or load the sample.",
-                )}
-              </Text>
-            )}
-            <Recorder
+            <Text>
+              {t(
+                "नमुना · फक्त रेकॉर्डिंग ऐकता येईल. मजकूर लिहा.",
+                "Offline preview only. Type or load the sample.",
+              )}
+            </Text>
+            <Button
+              light
               disabled={busy}
-              upload={
-                client
-                  ? (uri) =>
-                      run(async () =>
-                        change(await client.transcribe(uri, lang)),
-                      )
-                  : undefined
-              }
+              title={t("सुनीताचा नमुना वापरा", "Load Sunita’s sample")}
+              onPress={() => change(sample)}
             />
-            {!client && (
-              <Button
-                light
-                disabled={busy}
-                title={t("सुनीताचा नमुना वापरा", "Load Sunita’s sample")}
-                onPress={() => change(sample)}
-              />
-            )}
           </>
         )}
         <Text>{t("मजकूर लिहा किंवा दुरुस्त करा", "Type or edit transcript")}</Text>

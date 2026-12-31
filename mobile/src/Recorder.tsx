@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Text } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { File } from "expo-file-system";
@@ -6,149 +6,387 @@ import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
-  useAudioRecorder,
   useAudioPlayer,
+  useAudioPlayerStatus,
+  useAudioRecorder,
   useAudioRecorderState,
+  type RecordingStatus,
 } from "expo-audio";
+import {
+  MAX_RECORDING_SECONDS,
+  extractErrorMessage,
+  formatDuration,
+  validateRecordingFile,
+  type RecordingClip,
+} from "./services/recording";
 import { Button, useLabel } from "./ui";
 
-function discard(uri: string | null) {
-  if (uri)
-    try {
-      const file = new File(uri);
-      if (file.exists) file.delete();
-    } catch {
-      /* Cache may already be cleared. */
-    }
+const RECORDING_OPTIONS = {
+  ...RecordingPresets.HIGH_QUALITY,
+  numberOfChannels: 1,
+};
+
+function discardFile(uri: string | null | undefined) {
+  if (!uri) return;
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    /* Cache file may already be deleted. */
+  }
+}
+
+function readStopBundle(result: unknown): { url?: string | null; durationMillis?: number } {
+  if (!result || typeof result !== "object") return {};
+  const record = result as Record<string, unknown>;
+  return {
+    url: typeof record.url === "string" ? record.url : null,
+    durationMillis: typeof record.durationMillis === "number" ? record.durationMillis : undefined,
+  };
 }
 
 export function Recorder({
   upload,
   disabled,
+  onLocalAction,
 }: {
   upload?: (uri: string) => Promise<boolean>;
   disabled: boolean;
+  onLocalAction?: () => void;
 }) {
   const t = useLabel();
   const [error, fail] = useState("");
   const [pending, setPending] = useState(false);
-  const [clip, setClip] = useState<string | null>(null);
-  const active = useRef(false);
-  const current = useRef<string | null>(null);
-  const focused = useRef(false);
-  const player = useAudioPlayer();
-  const recorder = useAudioRecorder(
-    { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1 },
-    (status) => {
-      if (!status.isFinished && !status.hasError) return;
-      const uri = status.url;
-      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-      if (!active.current || status.hasError || !uri) {
-        discard(uri);
-        if (active.current)
-          fail(
-            t("ध्वनी मिळाला नाही. लिहून पहा.", "Recording failed. Try typing."),
-          );
-        active.current = false;
+  const [clip, setClip] = useState<RecordingClip | null>(null);
+  const activeRef = useRef(false);
+  const cancellingRef = useRef(false);
+  const sessionRef = useRef(0);
+  const finalizedSessionRef = useRef(-1);
+  const lastDurationRef = useRef(0);
+  const currentUriRef = useRef<string | null>(null);
+  const loadedUriRef = useRef<string | null>(null);
+  const focusedRef = useRef(false);
+
+  const player = useAudioPlayer(null);
+  const playerStatus = useAudioPlayerStatus(player);
+
+  const restorePlaybackMode = useCallback(async () => {
+    try {
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+    } catch {
+      /* Audio mode fallback is handled when preview starts. */
+    }
+  }, []);
+
+  const finalizeClip = useCallback(
+    async (
+      uri: string | null | undefined,
+      durationMillis: number | undefined,
+      sessionId: number,
+    ) => {
+      if (sessionId !== sessionRef.current || finalizedSessionRef.current === sessionId) return;
+      finalizedSessionRef.current = sessionId;
+      activeRef.current = false;
+      await restorePlaybackMode();
+      if (!focusedRef.current || cancellingRef.current) {
+        discardFile(uri);
         return;
       }
-      active.current = false;
       try {
-        const size = new File(uri).size;
-        if (!size || size > 5000000) throw Error();
-        current.current = uri;
-        setClip(uri);
-      } catch {
-        discard(uri);
-        fail(t("छोटे रेकॉर्डिंग करा.", "Try a shorter recording (5 MB max)."));
+        const info = uri ? new File(uri) : null;
+        const measuredDuration =
+          typeof durationMillis === "number" && durationMillis > 0
+            ? durationMillis
+            : lastDurationRef.current;
+        const validated = validateRecordingFile(
+          uri,
+          Boolean(info?.exists),
+          info?.size,
+          measuredDuration,
+        );
+        discardFile(currentUriRef.current !== validated.uri ? currentUriRef.current : null);
+        currentUriRef.current = validated.uri;
+        loadedUriRef.current = null;
+        setClip(validated);
+        fail("");
+      } catch (err) {
+        discardFile(uri);
+        currentUriRef.current = null;
+        loadedUriRef.current = null;
+        setClip(null);
+        fail(extractErrorMessage(err, t("ध्वनी जतन करता आला नाही.", "Could not save the recording.")));
       }
     },
+    [restorePlaybackMode, t],
   );
-  const state = useAudioRecorderState(recorder);
+
+  const handleRecordingStatus = useCallback(
+    (status: RecordingStatus) => {
+      if (!status.isFinished && !status.hasError) return;
+      const sessionId = sessionRef.current;
+      if (cancellingRef.current || !activeRef.current) {
+        if (finalizedSessionRef.current !== sessionId) {
+          discardFile(status.url);
+        }
+        return;
+      }
+      if (status.hasError) {
+        finalizedSessionRef.current = sessionId;
+        activeRef.current = false;
+        void restorePlaybackMode();
+        discardFile(status.url);
+        currentUriRef.current = null;
+        setClip(null);
+        fail(
+          status.error?.trim() ||
+            t("रेकॉर्डिंगमध्ये अडचण आली.", "Recording failed on this device."),
+        );
+        return;
+      }
+      if (status.url) {
+        void finalizeClip(status.url, lastDurationRef.current, sessionId);
+      }
+    },
+    [finalizeClip, restorePlaybackMode, t],
+  );
+
+  const recorder = useAudioRecorder(RECORDING_OPTIONS, handleRecordingStatus);
+  const state = useAudioRecorderState(recorder, 250);
+  useEffect(() => {
+    if (state.isRecording && state.durationMillis > lastDurationRef.current) {
+      lastDurationRef.current = state.durationMillis;
+    }
+  }, [state.isRecording, state.durationMillis]);
+
+  const clear = useCallback(() => {
+    onLocalAction?.();
+    fail("");
+    try {
+      player.pause();
+      player.replace(null);
+    } catch {
+      /* Player may already be idle. */
+    }
+    loadedUriRef.current = null;
+    discardFile(currentUriRef.current);
+    currentUriRef.current = null;
+    lastDurationRef.current = 0;
+    setClip(null);
+  }, [onLocalAction, player]);
+
   useFocusEffect(
     useCallback(() => {
-      focused.current = true;
+      focusedRef.current = true;
       return () => {
-        focused.current = false;
-        if (active.current) {
-          active.current = false;
+        focusedRef.current = false;
+        cancellingRef.current = true;
+        if (activeRef.current) {
+          activeRef.current = false;
           void recorder.stop().catch(() => {});
         }
-        player.pause();
-        discard(current.current);
-        current.current = null;
+        try {
+          player.pause();
+        } catch {
+          /* Screen is unmounting. */
+        }
+        loadedUriRef.current = null;
+        discardFile(currentUriRef.current);
+        currentUriRef.current = null;
         setClip(null);
       };
     }, [recorder, player]),
   );
-  function clear() {
-    player.pause();
-    player.replace(null);
-    discard(current.current);
-    current.current = null;
-    setClip(null);
-  }
+
   async function record() {
+    onLocalAction?.();
     fail("");
     setPending(true);
     try {
-      if (!(await requestRecordingPermissionsAsync()).granted) {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
         fail(
-          t(
-            "सेटिंग्जमध्ये माइकला परवानगी द्या किंवा लिहा.",
-            "Allow microphone in Settings or type below.",
-          ),
+          permission.canAskAgain
+            ? t(
+                "रेकॉर्डिंगसाठी माइकची परवानगी द्या.",
+                "Microphone permission is required to record.",
+              )
+            : t(
+                "सेटिंग्जमध्ये माइकला परवानगी द्या किंवा खाली लिहा.",
+                "Microphone permission denied. Enable it in Settings or type below.",
+              ),
         );
         return;
       }
-      if (!focused.current) return;
+      if (!focusedRef.current) return;
+
+      // Release any previous clip or idle player before taking the mic.
+      try {
+        player.pause();
+        player.replace(null);
+      } catch {
+        /* Safe to ignore when player has no source. */
+      }
+      loadedUriRef.current = null;
+      discardFile(currentUriRef.current);
+      currentUriRef.current = null;
+      setClip(null);
+
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
       });
-      await recorder.prepareToRecordAsync();
-      if (!focused.current) {
-        await recorder.stop();
+
+      // Reset stale native recorder state if a previous session didn't finish cleanly.
+      try {
+        await recorder.prepareToRecordAsync();
+      } catch (prepareError) {
+        const msg = extractErrorMessage(prepareError, "");
+        if (/already\s*prepared/i.test(msg)) {
+          await recorder.stop().catch(() => {});
+          await recorder.prepareToRecordAsync();
+        } else {
+          throw prepareError;
+        }
+      }
+
+      if (!focusedRef.current) {
+        await recorder.stop().catch(() => {});
         return;
       }
-      active.current = true;
-      recorder.record({ forDuration: 60 });
-    } catch {
-      active.current = false;
-      await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+      const nextSession = sessionRef.current + 1;
+      sessionRef.current = nextSession;
+      finalizedSessionRef.current = -1;
+      lastDurationRef.current = 0;
+      cancellingRef.current = false;
+      activeRef.current = true;
+      recorder.record({ forDuration: MAX_RECORDING_SECONDS });
+    } catch (err) {
+      activeRef.current = false;
+      await restorePlaybackMode();
       fail(
-        t("माइक उपलब्ध नाही. लिहून पहा.", "Microphone unavailable. Try typing."),
+        extractErrorMessage(
+          err,
+          t("माइक सुरू करता आला नाही.", "Could not start microphone recording."),
+        ),
       );
     } finally {
       setPending(false);
     }
   }
+
   async function stop(cancel: boolean) {
-    if (cancel) active.current = false;
+    onLocalAction?.();
+    fail("");
     setPending(true);
+    const sessionId = sessionRef.current;
+    cancellingRef.current = cancel;
     try {
-      await recorder.stop();
-      if (cancel) discard(recorder.uri);
-    } catch {
-      fail(t("रेकॉर्डिंग थांबवता आले नाही.", "Could not stop recording."));
+      const measuredBeforeStop = Math.max(lastDurationRef.current, state.durationMillis);
+      const result = await recorder.stop();
+      const stopped = readStopBundle(result);
+      const uri = stopped.url || recorder.uri;
+      const durationMillis =
+        typeof stopped.durationMillis === "number" && stopped.durationMillis > 0
+          ? stopped.durationMillis
+          : measuredBeforeStop;
+      if (cancel) {
+        finalizedSessionRef.current = sessionId;
+        activeRef.current = false;
+        await restorePlaybackMode();
+        discardFile(uri);
+        if (recorder.uri && recorder.uri !== uri) discardFile(recorder.uri);
+        currentUriRef.current = null;
+        loadedUriRef.current = null;
+        lastDurationRef.current = 0;
+        setClip(null);
+      } else {
+        await finalizeClip(uri, durationMillis, sessionId);
+      }
+    } catch (err) {
+      activeRef.current = false;
+      await restorePlaybackMode();
+      if (cancel) {
+        discardFile(recorder.uri);
+        setClip(null);
+      }
+      fail(
+        extractErrorMessage(
+          err,
+          t("रेकॉर्डिंग थांबवता आले नाही.", "Could not stop recording."),
+        ),
+      );
     } finally {
       setPending(false);
     }
   }
+
+  async function preview() {
+    if (!clip) return;
+    onLocalAction?.();
+    fail("");
+    try {
+      if (playerStatus.playing) {
+        player.pause();
+        return;
+      }
+      const file = new File(clip.uri);
+      if (!file.exists) {
+        loadedUriRef.current = null;
+        currentUriRef.current = null;
+        setClip(null);
+        fail(t("रेकॉर्ड केलेली फाईल सापडली नाही.", "Recorded audio file is missing. Record again."));
+        return;
+      }
+      await restorePlaybackMode();
+      if (loadedUriRef.current !== clip.uri) {
+        player.replace(clip.uri);
+        loadedUriRef.current = clip.uri;
+      } else {
+        await player.seekTo(0);
+      }
+      player.play();
+    } catch (err) {
+      fail(
+        extractErrorMessage(
+          err,
+          t("रेकॉर्डिंग ऐकता आले नाही.", "Could not play the recorded audio."),
+        ),
+      );
+    }
+  }
+
   if (Platform.OS === "web")
     return (
       <Text>{t("रेकॉर्डिंगसाठी फोन वापरा.", "Use a phone for recording.")}</Text>
     );
+
+  const activeError = error || playerStatus.error || "";
+  const shownDuration =
+    clip && clip.durationMillis > 0
+      ? formatDuration(clip.durationMillis)
+      : playerStatus.duration > 0
+        ? formatDuration(playerStatus.duration * 1000)
+        : "0:00";
+
   return (
     <>
       {clip ? (
         <>
+          <Text>
+            {t("रेकॉर्ड झाले", "Recorded")} · {shownDuration}
+          </Text>
           <Button
             light
-            title={t("रेकॉर्डिंग ऐका", "Preview recording")}
+            title={
+              playerStatus.playing
+                ? t("ऐकणे थांबवा", "Stop preview")
+                : t("रेकॉर्डिंग ऐका", "Preview recording")
+            }
             onPress={() => {
-              player.replace(clip);
-              player.play();
+              void preview();
             }}
           />
           {upload && (
@@ -156,8 +394,12 @@ export function Recorder({
               disabled={disabled}
               title={t("क्लाउडवर पाठवा", "Upload for transcription")}
               onPress={async () => {
-                player.pause();
-                if (await upload(clip)) clear();
+                try {
+                  player.pause();
+                } catch {
+                  /* Player may already be idle. */
+                }
+                if (await upload(clip.uri)) clear();
               }}
             />
           )}
@@ -172,28 +414,34 @@ export function Recorder({
         <>
           <Text>
             {t("रेकॉर्डिंग सुरू", "Recording")} ·{" "}
-            {Math.floor(state.durationMillis / 1000)} / 60 s
+            {Math.floor(state.durationMillis / 1000)} / {MAX_RECORDING_SECONDS} s
           </Text>
           <Button
             disabled={pending}
             title={t("थांबा", "Stop")}
-            onPress={() => stop(false)}
+            onPress={() => {
+              void stop(false);
+            }}
           />
           <Button
             light
             disabled={pending}
             title={t("रद्द करा", "Cancel")}
-            onPress={() => stop(true)}
+            onPress={() => {
+              void stop(true);
+            }}
           />
         </>
       ) : (
         <Button
           disabled={pending || disabled}
           title={t("बोलण्यासाठी दाबा", "Tap to speak")}
-          onPress={record}
+          onPress={() => {
+            void record();
+          }}
         />
       )}
-      {!!error && <Text accessibilityRole="alert">{error}</Text>}
+      {!!activeError && <Text accessibilityRole="alert">{activeError}</Text>}
     </>
   );
 }
