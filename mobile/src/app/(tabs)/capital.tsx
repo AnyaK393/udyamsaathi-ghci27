@@ -1,3 +1,4 @@
+import SchemeDirectory from "../../SchemeDirectory";
 import RecipientProfile from "../../RecipientProfile";
 import { useState } from "react";
 import { Text, TextInput, Linking, View } from "react-native";
@@ -53,7 +54,9 @@ function defaults(f: Profile["confirmed_fields"]) {
 export default function Capital() {
   const { profile, client } = useFounder();
   const t = useLabel();
+  const [tools, setTools] = useState(false);
   if (client && client.role !== "founder") return <RecipientProfile key={client.username} client={client} />;
+  if (client && (!tools || !profile)) return <SchemeDirectory key={client.username} client={client} openTools={profile ? () => setTools(true) : undefined} />;
   if (!profile || (!client && profile.mode === "live"))
     return (
       <Page>
@@ -65,7 +68,7 @@ export default function Capital() {
       </Page>
     );
   return (
-    <Scenarios
+    <Scenarios close={() => setTools(false)}
       key={profile.founder_id + ":" + profile.profile_revision}
       profile={profile}
       client={client}
@@ -73,9 +76,11 @@ export default function Capital() {
   );
 }
 function Scenarios({
+  close,
   profile,
   client,
 }: {
+  close: () => void;
   profile: Profile;
   client: SessionClient | null;
 }) {
@@ -177,6 +182,7 @@ function Scenarios({
   }
   return (
     <Page>
+      {client && <Button light title={t("योजनांकडे परत", "Back to schemes", "योजनाओं पर लौटें")} onPress={close} />}
       <Text style={{ color: green, fontWeight: "700" }}>
         {client
           ? t("थेट गणना · काल्पनिक माहिती", "Live API · synthetic data")

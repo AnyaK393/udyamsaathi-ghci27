@@ -303,3 +303,50 @@ export function filterOptions(
   );
   return [...new Set(scoped.flatMap((p) => values(p, key)))].sort();
 }
+
+export type InboxFilter = "PENDING" | "ACCEPTED" | "RESPONDED" | "ALL";
+
+export function isPastRequest(status: string) {
+  return (
+    status === "DECLINED" ||
+    status === "CANCELLED" ||
+    status === "REVOKED" ||
+    status === "EXPIRED"
+  );
+}
+
+export function matchesInboxFilter(status: string, filter: InboxFilter) {
+  if (filter === "ALL") return true;
+  if (filter === "RESPONDED") return isPastRequest(status);
+  return status === filter;
+}
+
+const EMAIL_RE = /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/i;
+const URL_RE = /(?:https?:\/\/\S+|\bwww\.\S+|\bwa\.me(?:\/\S*)?|\bt\.me\/\S+)/i;
+const DOMAIN_RE =
+  /(?<![\w@])(?:[a-z0-9-]+\.)+(?:[cC][oO][mM]|[nN][eE][tT]|[oO][rR][gG]|co\.in|in|io|me|info|biz|app|dev|shop|store|online|site|link|xyz|ly)(?:\/\S*)?\b/;
+const ID_RE =
+  /\b[A-Z]{5}\d{4}[A-Z]\b|\b[\d०-९]{4}[\s-][\d०-९]{4}[\s-][\d०-९]{4}\b|\b[\d०-९]{12}\b|\b(?:aadhaar|aadhar|pan\s+number|phone\s+number|contact\s+number|mobile\s+number)\b|आधार\s*(?:नंबर|क्रमांक|कार्ड|संख्या|number|card)|फोन नंबर|मोबाईल नंबर/i;
+const PHONE_CANDIDATE_RE =
+  /(?:\+[\s-]*)?[\d०-९](?:[\d०-९().]|-(?!\s)|\s+(?!-))*[\d०-९]/g;
+const DATE_RE =
+  /^(?:[\d०-९]{4}-[\d०-९]{2}-[\d०-९]{2}|[\d०-९]{2}-[\d०-९]{2}-[\d०-९]{4})$/;
+
+export function hasPrivateContactInfo(value: string): boolean {
+  if (
+    EMAIL_RE.test(value) ||
+    URL_RE.test(value) ||
+    DOMAIN_RE.test(value) ||
+    ID_RE.test(value)
+  ) {
+    return true;
+  }
+  const matches = value.match(PHONE_CANDIDATE_RE);
+  if (!matches) return false;
+  for (const raw of matches) {
+    const candidate = raw.trim();
+    if (DATE_RE.test(candidate)) continue;
+    if ((candidate.match(/[\d०-९]/g) ?? []).length >= 7) return true;
+  }
+  return false;
+}

@@ -171,6 +171,36 @@ def _explain_with_gemini(facts: dict, language: str) -> tuple[str | None, str | 
         return None, None
 
 
+def working_capital(confirmed, unit_econ):
+    # Deterministic capital and working-capital funding gap (no invented defaults).
+    available = confirmed.get("available_capital_paise")
+    unit_cost = unit_econ["unit_variable_cost_paise"]
+    units = confirmed.get("expected_units")
+    fixed = confirmed.get("fixed_cost_paise")
+    estimated_need = None
+    fixed_included = False
+    if type(unit_cost) is int and type(units) is int:
+        estimated_need = unit_cost * units
+        if type(fixed) is int:
+            estimated_need += fixed
+            fixed_included = True
+    funding_gap = (
+        max(0, estimated_need - available)
+        if type(estimated_need) is int and type(available) is int
+        else None
+    )
+    return {
+        "available_capital_paise": available if type(available) is int else None,
+        "estimated_monthly_need_paise": estimated_need,
+        "funding_gap_paise": funding_gap,
+        "fixed_costs_included": fixed_included,
+        "status": (
+            "unknown"
+            if funding_gap is None
+            else ("gap" if funding_gap > 0 else "covered")
+        ),
+    }
+
 def build_assessment(
     db: Session,
     founder_id: str,
@@ -195,34 +225,8 @@ def build_assessment(
     else:
         status = "profitable"
 
-    # Deterministic capital and working-capital funding gap (no invented defaults).
-    available = confirmed.get("available_capital_paise")
-    unit_cost = unit_econ["unit_variable_cost_paise"]
+    capital = working_capital(confirmed, unit_econ)
     units = confirmed.get("expected_units")
-    fixed = confirmed.get("fixed_cost_paise")
-    estimated_need = None
-    fixed_included = False
-    if type(unit_cost) is int and type(units) is int:
-        estimated_need = unit_cost * units
-        if type(fixed) is int:
-            estimated_need += fixed
-            fixed_included = True
-    funding_gap = (
-        max(0, estimated_need - available)
-        if type(estimated_need) is int and type(available) is int
-        else None
-    )
-    capital = {
-        "available_capital_paise": available if type(available) is int else None,
-        "estimated_monthly_need_paise": estimated_need,
-        "funding_gap_paise": funding_gap,
-        "fixed_costs_included": fixed_included,
-        "status": (
-            "unknown"
-            if funding_gap is None
-            else ("gap" if funding_gap > 0 else "covered")
-        ),
-    }
 
     demand = {
         "existing_customers": confirmed.get("existing_customers") or proposed.get("existing_customers"),

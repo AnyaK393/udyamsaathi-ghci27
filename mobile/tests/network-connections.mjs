@@ -1,12 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ApiRequestError,
   connectionHistory,
+  formatErrorTag,
   withRequestStatus,
   signIn,
   fixture,
 } from "../src/services/api.ts";
-import { filterOptions, filterDirectory } from "../src/services/network.ts";
+import {
+  filterOptions,
+  filterDirectory,
+  hasPrivateContactInfo,
+  isPastRequest,
+  matchesInboxFilter,
+} from "../src/services/network.ts";
 
 const supplier = {
   id: "boxes",
@@ -241,4 +249,65 @@ test("NET-03 saves as the logged-in supplier and NET-04 rejects mismatched intro
   assert.deepEqual(JSON.parse(calls[2][1].body), edit);
   await assert.rejects(client.handoff("i"), /HANDOFF/);
   assert.equal(await client.handoff("i"), null);
+});
+
+test("inbox filters separate pending, accepted, and already-responded/past requests", () => {
+  const statuses = ["PENDING", "ACCEPTED", "DECLINED", "CANCELLED", "REVOKED", "EXPIRED"];
+  assert.deepEqual(
+    statuses.filter((s) => isPastRequest(s)),
+    ["DECLINED", "CANCELLED", "REVOKED", "EXPIRED"],
+  );
+  assert.deepEqual(
+    statuses.filter((s) => matchesInboxFilter(s, "PENDING")),
+    ["PENDING"],
+  );
+  assert.deepEqual(
+    statuses.filter((s) => matchesInboxFilter(s, "ACCEPTED")),
+    ["ACCEPTED"],
+  );
+  assert.deepEqual(
+    statuses.filter((s) => matchesInboxFilter(s, "RESPONDED")),
+    ["DECLINED", "CANCELLED", "REVOKED", "EXPIRED"],
+  );
+  assert.equal(statuses.filter((s) => matchesInboxFilter(s, "ALL")).length, 6);
+});
+
+test("message validator allows normal requests and blocks real phone, email, URL, domain and ID patterns", () => {
+  for (const ok of [
+    "Need 50 food pouches for homemade papad.",
+    "Need 50 pouches.In stock?",
+    "Hello, looking for guidance on pricing.",
+    "Need 50 pouches (250g) for Rs 100 - 150.",
+    "Order: 50 pouches, 200 jars, 10 kg flour.",
+    "Delivery by 2026-12-31.",
+    "Budget around 1000 - 2000 rupees.",
+    "Looking for 50 pouches @ Rs 3 each.",
+    "Need help with my pan shop.",
+  ]) {
+    assert.equal(hasPrivateContactInfo(ok), false, ok);
+  }
+  for (const blocked of [
+    "Call 9876543210",
+    "Call ९८७६५ ४३२१०",
+    "Reach me at +91 98765 43210",
+    "Call 123-4567",
+    "Email test@example.com",
+    "Visit https://example.com",
+    "Check www.myshop.in",
+    "wa.me/919876543210",
+    "Visit example.com",
+    "Check myshop.in",
+    "PAN ABCDE1234F",
+    "1234 5678 9012",
+  ]) {
+    assert.equal(hasPrivateContactInfo(blocked), true, blocked);
+  }
+});
+
+test("ApiRequestError preserves HTTP status and detail for diagnostics", () => {
+  const err = new ApiRequestError("INVALID_INPUT", 422, "Check fields: price");
+  assert.equal(err.message, "INVALID_INPUT");
+  assert.equal(err.status, 422);
+  assert.equal(err.detail, "Check fields: price");
+  assert.equal(formatErrorTag(err), "HTTP 422 · INVALID_INPUT: Check fields: price");
 });

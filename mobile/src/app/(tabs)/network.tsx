@@ -1,8 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import { Linking, Pressable, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { NetworkDirectory } from "../../NetworkDirectory";
 import { useFounder } from "../../Founder";
+import {
+  hasPrivateContactInfo,
+  isPastRequest,
+  matchesInboxFilter,
+  type InboxFilter,
+} from "../../services/network";
 import {
   Card,
   Page,
@@ -14,6 +20,7 @@ import {
 } from "../../ui";
 import {
   connectionHistory,
+  formatErrorTag,
   prepareWhatsApp,
   withRequestStatus,
   type Introduction,
@@ -25,24 +32,38 @@ function Notifications({
   client,
   seen,
   setSeen,
+  requests,
+  onNewActivity,
 }: {
   client: SessionClient;
   seen: string[];
   setSeen: (ids: string[]) => void;
+  requests: Introduction[];
+  onNewActivity: () => void;
 }) {
   const t = useLabel();
   const [events, setEvents] = useState<
     Awaited<ReturnType<SessionClient["notifications"]>>
   >([]);
   const [error, setError] = useState(false);
+  const [open, setOpen] = useState(false);
+  const knownIds = useRef<Set<string> | null>(null);
   const load = useCallback(
     () =>
       client
         .notifications()
-        .then(setEvents)
-        .then(() => setError(false))
+        .then((next) => {
+          const prev = knownIds.current;
+          const nextIds = new Set(next.map((event) => event.id));
+          if (prev !== null && next.some((event) => !prev.has(event.id))) {
+            onNewActivity();
+          }
+          knownIds.current = nextIds;
+          setEvents(next);
+          setError(false);
+        })
         .catch(() => setError(true)),
-    [client],
+    [client, onNewActivity],
   );
   useFocusEffect(
     useCallback(() => {
@@ -54,6 +75,62 @@ function Notifications({
     }, [load]),
   );
   const unread = events.filter((event) => !seen.includes(event.id)).length;
+  function eventText(event: { intro_id: string; event: string }) {
+    const name = requests.find((r) => r.intro_id === event.intro_id)
+      ?.other_profile?.display_name;
+    switch (event.event) {
+      case "NEW_REQUEST":
+        return name
+          ? t(
+              `${name} यांची नवीन विनंती`,
+              `New request from ${name}`,
+              `${name} का नया अनुरोध`,
+            )
+          : t(
+              "नवीन ओळखीची विनंती",
+              "New introduction request",
+              "नया परिचय अनुरोध",
+            );
+      case "ACCEPTED":
+        return name
+          ? t(
+              `${name} यांनी ओळख स्वीकारली`,
+              `Accepted by ${name}`,
+              `${name} ने स्वीकार किया`,
+            )
+          : t("ओळख स्वीकारली", "Introduction accepted", "परिचय स्वीकार किया");
+      case "DECLINED":
+        return name
+          ? t(
+              `${name} यांनी ओळख नाकारली`,
+              `Declined by ${name}`,
+              `${name} ने अस्वीकार किया`,
+            )
+          : t("ओळख नाकारली", "Introduction declined", "परिचय अस्वीकार किया");
+      case "CANCELLED":
+        return name
+          ? t(
+              `${name} यांनी विनंती मागे घेतली`,
+              `Request withdrawn by ${name}`,
+              `${name} ने अनुरोध वापस लिया`,
+            )
+          : t("विनंती मागे घेतली", "Request withdrawn", "अनुरोध वापस लिया");
+      case "REVOKED":
+        return name
+          ? t(
+              `${name} यांच्याशी संपर्क बंद झाला`,
+              `Disconnected with ${name}`,
+              `${name} से संपर्क समाप्त हुआ`,
+            )
+          : t("संपर्क बंद झाला", "Connection ended", "संपर्क समाप्त हुआ");
+      default:
+        return t(
+          "ओळखीची स्थिती बदलली",
+          "Introduction status changed",
+          "परिचय की स्थिति बदली",
+        );
+    }
+  }
   return (
     <Card
       title={
@@ -61,76 +138,73 @@ function Notifications({
         (unread ? ` · ${unread} ${t("नवीन", "new", "नई")}` : "")
       }
     >
+      {unread > 0 && !open && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: colors.primary, fontWeight: "700" }}
+        >
+          {eventText(events[events.length - 1])}
+        </Text>
+      )}
       <Button
         light
-        title={t("घडामोडी पुन्हा मिळवा", "Refresh activity", "गतिविधि ताज़ा करें")}
-        onPress={() => {
-          void load();
-        }}
+        title={
+          open
+            ? t("घडामोडी लपवा", "Hide activity", "गतिविधि छिपाएँ")
+            : t("घडामोडी पहा", "Show activity", "गतिविधि देखें")
+        }
+        onPress={() => setOpen((v) => !v)}
       />
-      {error && (
-        <Text accessibilityRole="alert">
-          {t(
-            "घडामोडी मिळाल्या नाहीत.",
-            "Could not load activity.",
-            "गतिविधि नहीं मिली।",
+      {open && (
+        <>
+          <Button
+            light
+            title={t("घडामोडी पुन्हा मिळवा", "Refresh activity", "गतिविधि ताज़ा करें")}
+            onPress={() => {
+              void load();
+            }}
+          />
+          {error && (
+            <Text accessibilityRole="alert">
+              {t(
+                "घडामोडी मिळाल्या नाहीत.",
+                "Could not load activity.",
+                "गतिविधि नहीं मिली।",
+              )}
+            </Text>
           )}
-        </Text>
-      )}
-      {!events.length && !error && (
-        <Text>
-          {t(
-            "अद्याप घडामोडी नाहीत.",
-            "No activity yet.",
-            "अभी कोई गतिविधि नहीं है।",
+          {!events.length && !error && (
+            <Text>
+              {t(
+                "अद्याप घडामोडी नाहीत.",
+                "No activity yet.",
+                "अभी कोई गतिविधि नहीं है।",
+              )}
+            </Text>
           )}
-        </Text>
-      )}
-      {events
-        .slice(-5)
-        .reverse()
-        .map((event) => (
-          <Text key={event.id}>
-            {event.event === "NEW_REQUEST"
-              ? t(
-                  "नवीन ओळखीची विनंती",
-                  "New introduction request",
-                  "नया परिचय अनुरोध",
-                )
-              : event.event === "ACCEPTED"
-                ? t(
-                    "ओळख स्वीकारली",
-                    "Introduction accepted",
-                    "परिचय स्वीकार किया",
-                  )
-                : event.event === "DECLINED"
-                  ? t(
-                      "ओळख नाकारली",
-                      "Introduction declined",
-                      "परिचय अस्वीकार किया",
-                    )
-                  : t(
-                      "ओळखीची स्थिती बदलली",
-                      "Introduction status changed",
-                      "परिचय की स्थिति बदली",
-                    )}
-          </Text>
-        ))}
-      {unread > 0 && (
-        <Button
-          light
-          title={t(
-            "वाचलेले म्हणून चिन्हांकित करा",
-            "Mark activity read",
-            "पढ़ा हुआ चिह्नित करें",
+          {events
+            .slice(-5)
+            .reverse()
+            .map((event) => (
+              <Text key={event.id}>{eventText(event)}</Text>
+            ))}
+          {unread > 0 && (
+            <Button
+              light
+              title={t(
+                "वाचलेले म्हणून चिन्हांकित करा",
+                "Mark activity read",
+                "पढ़ा हुआ चिह्नित करें",
+              )}
+              onPress={() => {
+                const ids = [
+                  ...new Set([...seen, ...events.map((event) => event.id)]),
+                ];
+                setSeen(ids);
+              }}
+            />
           )}
-          onPress={() => {
-            const ids = [
-              ...new Set([...seen, ...events.map((event) => event.id)]),
-            ];
-            setSeen(ids);
-          }}
-        />
+        </>
       )}
     </Card>
   );
@@ -204,7 +278,8 @@ type Operation = {
 
 function useNetworkError() {
   const t = useLabel();
-  return (code: string) => {
+  return (code: string, tag = "") => {
+    const suffix = tag ? ` (${tag})` : "";
     switch (code) {
       case "":
         return "";
@@ -213,19 +288,25 @@ function useNetworkError() {
           "सत्र संपले. पुन्हा लॉग इन करा.",
           "Session expired. Sign in again.",
           "सत्र समाप्त हुआ। फिर लॉग इन करें।",
-        );
+        ) + suffix;
       case "RATE_LIMITED":
         return t(
           "२४ तासांत पाच विनंत्यांची मर्यादा आहे.",
           "Limit reached. You can send five requests in 24 hours.",
           "24 घंटे में पाँच अनुरोधों की सीमा है।",
-        );
-      case "INVALID_INPUT":
+        ) + suffix;
+      case "PRIVATE_INFO_NOT_ALLOWED":
         return t(
-          "संदेशातून फोन, ईमेल व ओळख क्रमांक काढा.",
+          "संदेशातून फोन, ईमेल, लिंक व ओळख क्रमांक काढा.",
           "Remove contact details, links and ID numbers from the message.",
           "संदेश से संपर्क जानकारी, लिंक और पहचान संख्या हटाएँ।",
-        );
+        ) + suffix;
+      case "INVALID_INPUT":
+        return t(
+          "विनंती पाठवता आली नाही. तपशील तपासून पुन्हा प्रयत्न करा.",
+          "Could not send this request. Check the fields and try again.",
+          "अनुरोध नहीं भेजा जा सका। जानकारी जाँचकर फिर प्रयास करें।",
+        ) + suffix;
       case "STALE":
       case "FORBIDDEN":
       case "NOT_FOUND":
@@ -233,13 +314,13 @@ function useNetworkError() {
           "स्थिती बदलली आहे. यादी पुन्हा मिळवा.",
           "Access or status changed. Refresh the list.",
           "स्थिति या अनुमति बदल गई है। सूची ताज़ा करें।",
-        );
+        ) + suffix;
       default:
         return t(
           "जोडणी तपासा व पुन्हा प्रयत्न करा.",
           "Check your connection and retry.",
           "कनेक्शन जाँचें और फिर प्रयास करें।",
-        );
+        ) + suffix;
     }
   };
 }
@@ -255,6 +336,7 @@ function RequestForm({
   const [open, setOpen] = useState(false);
   const [message, edit] = useState("");
   const [consent, check] = useState(false);
+  const [localError, setLocalError] = useState("");
   const { client } = useFounder();
   if (!client) return null;
   if (!open)
@@ -282,6 +364,7 @@ function RequestForm({
         onChangeText={(v) => {
           edit(v);
           check(false);
+          setLocalError("");
         }}
         style={{
           minHeight: 96,
@@ -315,16 +398,27 @@ function RequestForm({
       <Button
         disabled={operation.busy || !consent}
         title={t("विनंती पाठवा", "Send request", "अनुरोध भेजें")}
-        onPress={() =>
-          operation.run(person.id, () =>
+        onPress={() => {
+          if (message.trim() && hasPrivateContactInfo(message)) {
+            setLocalError(
+              t(
+                "संदेशातून फोन, ईमेल, लिंक व ओळख क्रमांक काढा.",
+                "Remove contact details, links and ID numbers from the message.",
+                "संदेश से संपर्क जानकारी, लिंक और पहचान संख्या हटाएँ।",
+              ),
+            );
+            return;
+          }
+          setLocalError("");
+          void operation.run(person.id, () =>
             client.requestIntroduction(
               person.id,
               consent,
               person.role,
               message,
             ),
-          )
-        }
+          );
+        }}
       />
       <Button
         light
@@ -333,10 +427,11 @@ function RequestForm({
         onPress={() => {
           check(false);
           edit("");
+          setLocalError("");
           setOpen(false);
         }}
       />
-      <Feedback busy={false} error={operation.errorFor(person.id)} />
+      <Feedback busy={false} error={localError || operation.errorFor(person.id)} />
     </View>
   );
 }
@@ -352,12 +447,19 @@ function WhatsAppPreview({
 }) {
   const t = useLabel();
   const [open, setOpen] = useState(false);
+  const otherName = row.other_profile?.display_name?.trim();
   const [draft, edit] = useState(() =>
-    t(
-      "नमस्कार! आपली ओळख उद्यमसाथीवर झाली.",
-      "Hello, we connected through UdyamSaathi.",
-      "नमस्ते! हमारा परिचय उद्यमसाथी पर हुआ।",
-    ),
+    otherName
+      ? t(
+          `नमस्कार ${otherName}! आपली ओळख उद्यमसाथीवर झाली.`,
+          `Hello ${otherName}, we connected through UdyamSaathi.`,
+          `नमस्ते ${otherName}! हमारा परिचय उद्यमसाथी पर हुआ।`,
+        )
+      : t(
+          "नमस्कार! आपली ओळख उद्यमसाथीवर झाली.",
+          "Hello, we connected through UdyamSaathi.",
+          "नमस्ते! हमारा परिचय उद्यमसाथी पर हुआ।",
+        ),
   );
   const [consent, check] = useState(false);
   const [busy, wait] = useState(false);
@@ -395,7 +497,17 @@ function WhatsAppPreview({
       try {
         await Linking.openURL(url);
       } catch {
-        show("app");
+        const match = url.match(/^whatsapp:\/\/send\?phone=([1-9][0-9]{7,14})(?:&text=(.*))?$/);
+        if (!match) {
+          show("app");
+          return;
+        }
+        const webUrl = `https://wa.me/${match[1]}${match[2] ? `?text=${match[2]}` : ""}`;
+        try {
+          await Linking.openURL(webUrl);
+        } catch {
+          show("app");
+        }
       }
     } catch (e) {
       show(
@@ -568,28 +680,31 @@ function Connection({
     REVOKED: t("संपर्क तोडला", "Disconnected", "संपर्क समाप्त"),
     EXPIRED: t("मुदत संपली", "Expired", "समय समाप्त"),
   };
+  const statusColor =
+    row.status === "ACCEPTED"
+      ? "#11643B"
+      : row.status === "PENDING"
+        ? colors.primary
+        : colors.muted;
   const { intro_id: id, other_profile: founder } = row;
   function act(action: () => Promise<unknown>) {
     void operation.run(id, action);
   }
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 10 }}>
       <Text
         accessibilityLiveRegion="polite"
-        style={{ color: colors.heading, fontWeight: "700", fontSize: 17 }}
+        style={{ color: statusColor, fontWeight: "700", fontSize: 16 }}
       >
-        {incoming
-          ? t("आलेली विनंती", "Incoming", "प्राप्त")
-          : t("पाठवलेली विनंती", "Outgoing", "भेजा गया")}{" "}
-        · {status[row.status]}
+        {status[row.status]}
       </Text>
       {incoming && !!(founder?.trade || founder?.city) && (
-        <Text>
+        <Text style={{ color: colors.heading, fontWeight: "600" }}>
           {[founder?.trade, founder?.city].filter(Boolean).join(" · ")}
         </Text>
       )}
       {!!row.created_at && (
-        <Text>
+        <Text style={{ color: colors.muted, fontSize: 14 }}>
           {t("विनंतीची तारीख", "Requested", "अनुरोध की तारीख")} ·{" "}
           {new Date(row.created_at * 1000).toLocaleString(
             t("mr-IN", "en-IN", "hi-IN"),
@@ -597,7 +712,18 @@ function Connection({
         </Text>
       )}
       {!!row.message && (
-        <Text selectable style={{ color: colors.text, fontSize: 16 }}>
+        <Text
+          selectable
+          style={{
+            color: colors.text,
+            fontSize: 16,
+            backgroundColor: colors.background,
+            padding: 12,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: colors.border,
+          }}
+        >
           {row.message}
         </Text>
       )}
@@ -660,6 +786,7 @@ function Connection({
 type Snapshot = {
   profiles: NetworkProfile[];
   enabled: boolean;
+  hasDetails: boolean;
   requests: Introduction[];
 };
 function NetworkAccount({ client }: { client: SessionClient }) {
@@ -668,19 +795,42 @@ function NetworkAccount({ client }: { client: SessionClient }) {
   const [data, setData] = useState<Snapshot>();
   const [seen, setSeen] = useState<string[]>([]);
   const { profile, connect, set } = useFounder();
-  const [failure, setFailure] = useState({ id: "", code: "" });
+  const [failure, setFailure] = useState({ id: "", code: "", tag: "" });
   const [busy, wait] = useState(false);
   const generation = useRef(0);
   const locked = useRef(false);
   const founder = client.role === "founder";
-  const [inbox, selectInbox] = useState<"ALL" | "PENDING" | "ACCEPTED">("ALL");
-  const incoming = (data?.requests ?? []).filter(
-    (row) => inbox === "ALL" || row.status === inbox,
+  const [inbox, selectInbox] = useState<InboxFilter>("ALL");
+  const allRequests = data?.requests ?? [];
+  const pendingRows = allRequests.filter((row) => row.status === "PENDING");
+  const acceptedRows = allRequests.filter((row) => row.status === "ACCEPTED");
+  const pastRows = allRequests.filter((row) => isPastRequest(row.status));
+  const incoming = allRequests.filter((row) =>
+    matchesInboxFilter(row.status, inbox),
   );
-  const inboxLabels = {
-    ALL: t("सर्व", "All", "सभी"),
+  const inboxLabels: Record<InboxFilter, string> = {
     PENDING: t("प्रलंबित", "Pending", "लंबित"),
     ACCEPTED: t("स्वीकारले", "Accepted", "स्वीकृत"),
+    RESPONDED: t("मागील", "Past", "पिछले"),
+    ALL: t("सर्व", "All", "सभी"),
+  };
+  const inboxEmpty: Record<InboxFilter, string> = {
+    PENDING: t(
+      "सध्या कोणतीही प्रलंबित विनंती नाही.",
+      "No pending requests right now.",
+      "अभी कोई लंबित अनुरोध नहीं है।",
+    ),
+    ACCEPTED: t(
+      "अद्याप कोणतीही ओळख स्वीकारलेली नाही.",
+      "No accepted connections yet.",
+      "अभी कोई स्वीकृत संपर्क नहीं है।",
+    ),
+    RESPONDED: t(
+      "अद्याप कोणतीही मागील / बंद विनंती नाही.",
+      "No declined or past requests yet.",
+      "अभी कोई अस्वीकृत या पुराना अनुरोध नहीं है।",
+    ),
+    ALL: t("अजून विनंत्या नाहीत.", "No requests yet.", "अभी कोई अनुरोध नहीं है।"),
   };
   const run = useCallback(
     async (id = "", action?: () => Promise<unknown>) => {
@@ -688,7 +838,7 @@ function NetworkAccount({ client }: { client: SessionClient }) {
       locked.current = true;
       const epoch = ++generation.current;
       wait(true);
-      setFailure({ id: "", code: "" });
+      setFailure({ id: "", code: "", tag: "" });
       let submitted = false;
       try {
         if (action) {
@@ -699,13 +849,22 @@ function NetworkAccount({ client }: { client: SessionClient }) {
         const [requests, directory] = await Promise.all([
           client.requests(),
           founder
-            ? client.browseNetwork()
-            : Promise.resolve({ profiles: [], enabled: true }),
+            ? client
+                .browseNetwork()
+                .then((d) => ({ ...d, hasDetails: true }))
+            : client
+                .myNetworkProfile()
+                .then((p) => ({
+                  profiles: [] as NetworkProfile[],
+                  enabled: p.opted_in,
+                  hasDetails: !!p.details,
+                })),
         ]);
         if (epoch === generation.current) setData({ ...directory, requests });
       } catch (error) {
         if (epoch !== generation.current) return;
         const code = error instanceof Error ? error.message : "NETWORK";
+        const tag = formatErrorTag(error);
         const clear =
           submitted ||
           !id ||
@@ -713,7 +872,7 @@ function NetworkAccount({ client }: { client: SessionClient }) {
           code === "STALE" ||
           code === "FORBIDDEN";
         if (clear) setData(undefined);
-        setFailure({ id: clear ? "" : id, code });
+        setFailure({ id: clear ? "" : id, code, tag });
       } finally {
         if (epoch === generation.current) {
           locked.current = false;
@@ -723,6 +882,28 @@ function NetworkAccount({ client }: { client: SessionClient }) {
     },
     [client, founder],
   );
+  const silentRefresh = useCallback(() => {
+    if (locked.current) return;
+    const epoch = generation.current;
+    Promise.all([
+      client.requests(),
+      founder
+        ? client.browseNetwork().then((d) => ({ ...d, hasDetails: true }))
+        : client.myNetworkProfile().then((p) => ({
+            profiles: [] as NetworkProfile[],
+            enabled: p.opted_in,
+            hasDetails: !!p.details,
+          })),
+    ])
+      .then(([requests, directory]) => {
+        if (epoch === generation.current && !locked.current) {
+          setData({ ...directory, requests });
+        }
+      })
+      .catch(() => {
+        /* Keep current view on background refresh errors. */
+      });
+  }, [client, founder]);
   useFocusEffect(
     useCallback(() => {
       void run();
@@ -736,23 +917,60 @@ function NetworkAccount({ client }: { client: SessionClient }) {
   const operation: Operation = {
     busy,
     run,
-    errorFor: (id) => (failure.id === id ? errorText(failure.code) : ""),
+    errorFor: (id) => (failure.id === id ? errorText(failure.code, failure.tag) : ""),
   };
   const profiles = data ? withRequestStatus(data.profiles, data.requests) : [];
   const history = data ? connectionHistory(data.profiles, data.requests) : [];
+  function renderRequestCard(row: Introduction) {
+    return (
+      <Card
+        key={row.intro_id}
+        title={
+          row.other_profile?.display_name ||
+          t("संस्थापक", "Founder", "संस्थापक")
+        }
+      >
+        <Connection
+          key={row.status}
+          row={row}
+          client={client}
+          operation={operation}
+        />
+      </Card>
+    );
+  }
+  function renderGroup(label: string, rows: Introduction[]) {
+    if (!rows.length) return null;
+    return (
+      <View key={label} style={{ gap: 14 }}>
+        <Text
+          accessibilityRole="header"
+          style={{
+            fontSize: 18,
+            fontWeight: "700",
+            color: colors.heading,
+            paddingHorizontal: 4,
+          }}
+        >
+          {label} · {rows.length}
+        </Text>
+        {rows.map(renderRequestCard)}
+      </View>
+    );
+  }
   return (
     <Page>
       <Card
         title={
           founder
             ? t("व्यवसाय ओळखी", "Network", "व्यापार संपर्क")
-            : t("माझ्या ओळखी", "My Connections", "मेरे संपर्क")
+            : t("आलेल्या विनंत्या", "Incoming Requests", "प्राप्त अनुरोध")
         }
       >
-        <Text>
+        <Text style={{ color: colors.muted }}>
           {t(
             "संपर्क तपशील शेअर करण्यासाठी दोघांची संमती आवश्यक आहे.",
-            "Both people must consent to share contact details.",
+            "Both people must consent before sharing contact details.",
             "संपर्क साझा करने के लिए दोनों की सहमति ज़रूरी है।",
           )}
         </Text>
@@ -762,6 +980,57 @@ function NetworkAccount({ client }: { client: SessionClient }) {
             title={t("ओळखी सुरू करा", "Enable introductions", "परिचय चालू करें")}
             onPress={() => run("", () => client.setOptIn(true))}
           />
+        )}
+        {!founder && data && pendingRows.length > 0 && (
+          <View
+            accessibilityLiveRegion="polite"
+            style={{
+              backgroundColor: colors.secondary,
+              padding: 12,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: colors.primary,
+            }}
+          >
+            <Text style={{ color: colors.heading, fontWeight: "700", fontSize: 16 }}>
+              {t(
+                `${pendingRows.length} नवीन विनंती तुमच्या उत्तराची वाट पाहत आहे.`,
+                `${pendingRows.length} pending request${pendingRows.length === 1 ? "" : "s"} waiting for your response.`,
+                `${pendingRows.length} लंबित अनुरोध आपके जवाब का इंतज़ार कर रहे हैं।`,
+              )}
+            </Text>
+          </View>
+        )}
+        {!founder && data && !data.hasDetails && (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>
+              {t(
+                "उद्योजकांना दिसण्यासाठी आधी तुमचे प्रोफाइल पूर्ण करा.",
+                "Complete your profile so founders can find you and send requests.",
+                "उद्यमियों को दिखने के लिए पहले अपनी प्रोफ़ाइल पूरी करें।",
+              )}
+            </Text>
+            <Button
+              title={t("प्रोफाइल पूर्ण करा", "Complete profile", "प्रोफ़ाइल पूरी करें")}
+              onPress={() => router.push("/capital")}
+            />
+          </View>
+        )}
+        {!founder && data && data.hasDetails && !data.enabled && (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: colors.primary, fontWeight: "600" }}>
+              {t(
+                "तुमचे प्रोफाइल सध्या यादीतून लपवलेले आहे.",
+                "Your profile is currently hidden from founders.",
+                "आपकी प्रोफ़ाइल अभी उद्यमियों से छिपी है।",
+              )}
+            </Text>
+            <Button
+              light
+              title={t("प्रोफाइल सेटिंग्ज उघडा", "Open profile settings", "प्रोफ़ाइल सेटिंग्स खोलें")}
+              onPress={() => router.push("/capital")}
+            />
+          </View>
         )}
         <Button
           light
@@ -775,7 +1044,7 @@ function NetworkAccount({ client }: { client: SessionClient }) {
         />
         <Feedback
           busy={busy}
-          error={failure.id === "" ? errorText(failure.code) : ""}
+          error={failure.id === "" ? errorText(failure.code, failure.tag) : ""}
         />
         {failure.code === "UNAUTHENTICATED" && (
           <Button
@@ -788,27 +1057,27 @@ function NetworkAccount({ client }: { client: SessionClient }) {
         )}
         {!founder && data && (
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-            {(["ALL", "PENDING", "ACCEPTED"] as const).map((key) => (
-              <Button
-                key={key}
-                disabled={busy}
-                light={inbox !== key}
-                title={
-                  inboxLabels[key] +
-                  " · " +
-                  data.requests.filter(
-                    (row) => key === "ALL" || row.status === key,
-                  ).length
-                }
-                onPress={() => selectInbox(key)}
-              />
-            ))}
+            {(["ALL", "PENDING", "ACCEPTED", "RESPONDED"] as const).map(
+              (key) => (
+                <Button
+                  key={key}
+                  disabled={busy}
+                  light={inbox !== key}
+                  title={
+                    inboxLabels[key] +
+                    " · " +
+                    allRequests.filter((row) =>
+                      matchesInboxFilter(row.status, key),
+                    ).length
+                  }
+                  onPress={() => selectInbox(key)}
+                />
+              ),
+            )}
           </View>
         )}
         {!founder && data && !incoming.length && (
-          <Text>
-            {t("अजून विनंत्या नाहीत.", "No requests yet.", "अभी कोई अनुरोध नहीं है।")}
-          </Text>
+          <Text>{inboxEmpty[inbox]}</Text>
         )}
       </Card>
       {data && founder && (
@@ -850,23 +1119,33 @@ function NetworkAccount({ client }: { client: SessionClient }) {
       )}
       {data &&
         !founder &&
-        incoming.map((row) => (
-          <Card
-            key={row.intro_id}
-            title={
-              row.other_profile?.display_name ||
-              t("संस्थापक", "Founder", "संस्थापक")
-            }
-          >
-            <Connection
-              key={row.status}
-              row={row}
-              client={client}
-              operation={operation}
-            />
-          </Card>
+        (inbox === "ALL" ? (
+          <>
+            {renderGroup(
+              t("तुमच्या उत्तराची प्रतीक्षा (प्रलंबित)", "Needs response (Pending)", "जवाब की प्रतीक्षा (लंबित)"),
+              pendingRows,
+            )}
+            {renderGroup(
+              t("स्वीकारलेल्या ओळखी", "Active connections (Accepted)", "स्वीकृत संपर्क"),
+              acceptedRows,
+            )}
+            {renderGroup(
+              t("मागील / बंद विनंत्या", "Already responded & past", "पुराने / बंद अनुरोध"),
+              pastRows,
+            )}
+          </>
+        ) : (
+          incoming.map(renderRequestCard)
         ))}
-      {data && <Notifications client={client} seen={seen} setSeen={setSeen} />}
+      {data && (
+        <Notifications
+          client={client}
+          seen={seen}
+          setSeen={setSeen}
+          requests={allRequests}
+          onNewActivity={silentRefresh}
+        />
+      )}
     </Page>
   );
 }

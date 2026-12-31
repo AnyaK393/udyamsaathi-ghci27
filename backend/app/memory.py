@@ -54,6 +54,7 @@ FINANCIAL_FIELDS = {
 
 # Subset synced into FounderProfile.confirmed_fields for Business/Capital/Documents reuse.
 SYNC_TO_PROFILE_FIELDS = {
+    "business_stage",
     "business_type",
     "product",
     "available_capital_paise",

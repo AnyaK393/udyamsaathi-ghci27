@@ -71,6 +71,9 @@ from .tts import TtsError, synthesize
 from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
+from . import applications, capital_guide
+from .capital_fit import Assessment, PlanEdit, assess
+from .scheme_catalog import CatalogResponse, DetailResponse, load_catalog
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
 from .network_catalog import NetworkListing
 from .network import CONSENT_VERSION, allowed_match, relevant_match, handoff_url, phone_for, public_intro, public_text, visible_profile, listing_details
@@ -105,6 +108,7 @@ def create_app(engine):
             connection.execute(text("ALTER TABLE founder_profiles ADD COLUMN confirmed_fields JSON NOT NULL DEFAULT '{}'"))
 
     FounderTask.__table__.create(engine, checkfirst=True)
+    applications.SchemeApplication.__table__.create(engine, checkfirst=True)
     DocumentScan.__table__.create(engine, checkfirst=True)
     DocumentPack.__table__.create(engine, checkfirst=True)
     NetworkProfile.__table__.create(engine, checkfirst=True)
@@ -149,8 +153,14 @@ def create_app(engine):
         return error_response(exc.status_code)
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(_request: Request, _exc):
-        return error_response(422)
+    async def validation_error(_request: Request, exc: RequestValidationError):
+        fields = []
+        for item in exc.errors()[:5]:
+            loc = ".".join(str(part) for part in item.get("loc", ()) if part != "body")
+            kind = str(item.get("type", "invalid"))
+            fields.append(f"{loc} ({kind})" if loc else kind)
+        detail = f"Check fields: {', '.join(fields)}" if fields else "Check the request fields."
+        return error_response(422, "INVALID_INPUT", detail)
 
     @app.exception_handler(SQLAlchemyError)
     async def unavailable(_request: Request, _exc):
@@ -504,6 +514,88 @@ def create_app(engine):
             raise HTTPException(422)
         return pilot(body.model_dump(exclude={"profile_revision"}))
 
+    catalog_version, catalog = load_catalog()
+
+    def catalog_access(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(User, login.user_id).role != "founder":
+            raise HTTPException(403)
+
+    @app.get("/api/v1/capital/applications", dependencies=[Depends(catalog_access)])
+    def my_applications(response: Response, login: LoginSession = Depends(current_session),
+                        db: Session = Depends(db_session)) -> applications.Tracker:
+        response.headers["Cache-Control"] = "private, no-store"
+        return applications.tracker(db, login.user_id, catalog)
+
+    @app.post("/api/v1/capital/applications", dependencies=[Depends(catalog_access)])
+    def update_application(body: applications.Change, response: Response,
+                           login: LoginSession = Depends(current_session),
+                           db: Session = Depends(db_session)) -> applications.Tracker:
+        response.headers["Cache-Control"] = "private, no-store"
+        return applications.change(db, login.user_id, body, catalog)
+
+    @app.get("/api/v1/capital/assessment", dependencies=[Depends(catalog_access)])
+    def capital_assessment(response: Response, login: LoginSession = Depends(current_session),
+                           db: Session = Depends(db_session)) -> Assessment:
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        response.headers["Cache-Control"] = "private, no-store"
+        confirmed = serialize_memory(db, login.user_id)["confirmed_fields"]
+        confirmed.update(capital_guide.answers(db, login.user_id))
+        return assess(profile, confirmed, catalog_version, catalog)
+
+    @app.post("/api/v1/capital/answer", dependencies=[Depends(catalog_access)])
+    def answer_capital(body: capital_guide.Answer, response: Response,
+                       login: LoginSession = Depends(current_session), db: Session = Depends(db_session)) -> FounderInfo:
+        assessment = capital_assessment(response, login, db)
+        revision = capital_guide.save_answer(db, login.user_id, body, assessment)
+        return FounderInfo(founder_id=login.user_id, profile_revision=revision,
+                           confirmed_fields=db.get(FounderProfile, login.user_id).confirmed_fields)
+
+    @app.post("/api/v1/capital/explain", dependencies=[Depends(catalog_access)])
+    def explain_capital(body: capital_guide.Explain, response: Response,
+                        login: LoginSession = Depends(current_session),
+                        db: Session = Depends(db_session)) -> capital_guide.Explanation:
+        fit = body.fit(capital_assessment(response, login, db))
+        db.rollback()
+        return capital_guide.explain(fit, body.language)
+
+    @app.post("/api/v1/capital/plan", dependencies=[Depends(catalog_access)])
+    def save_capital_plan(body: PlanEdit, login: LoginSession = Depends(current_session),
+                          db: Session = Depends(db_session)) -> FounderInfo:
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        patch = body.model_dump(exclude_unset=True, exclude={"expected_revision"})
+        if not patch or ("business_stage" in patch and patch["business_stage"] is None):
+            raise HTTPException(422)
+        fields = dict(profile.confirmed_fields or {})
+        for key, value in patch.items():
+            if value is None:
+                fields.pop(key, None)
+            else:
+                fields[key] = value
+        revision = body.expected_revision + 1
+        result = db.execute(update(FounderProfile).where(
+            FounderProfile.founder_id == login.user_id, FounderProfile.revision == body.expected_revision
+        ).values(confirmed_fields=fields, revision=revision))
+        if result.rowcount != 1:
+            raise HTTPException(409)
+        if "business_stage" in patch:
+            apply_memory_updates(db, login.user_id, {}, {"business_stage": patch["business_stage"]})
+        db.commit()
+        return FounderInfo(founder_id=login.user_id, profile_revision=revision, confirmed_fields=fields)
+
+    @app.get("/api/v1/schemes", dependencies=[Depends(catalog_access)])
+    def list_schemes() -> CatalogResponse:
+        return {"version": catalog_version, "schemes": list(catalog.values())}
+
+    @app.get("/api/v1/schemes/{scheme_id}", dependencies=[Depends(catalog_access)])
+    def scheme_details(scheme_id: str) -> DetailResponse:
+        if scheme_id not in catalog:
+            raise HTTPException(404)
+        return {"version": catalog_version, "scheme": catalog[scheme_id]}
+
     @app.post("/api/v1/schemes/match")
     def match_schemes(body: SchemeQuery, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         profile = db.get(FounderProfile, login.user_id)
@@ -678,7 +770,11 @@ def create_app(engine):
                      db: Session = Depends(db_session)):
         network_write(db)
         profile = network_actor(db, login.user_id, (body.role,))
-        details = listing_details(body)
+        try:
+            details = listing_details(body)
+        except ValueError as exc:
+            code = "PRIVATE_INFO_NOT_ALLOWED" if "contact details" in str(exc) else "INVALID_INPUT"
+            return error_response(422, code, str(exc))
         profile.display_name = body.display_name
         profile.city = body.city
         profile.trade = body.trade
@@ -717,7 +813,7 @@ def create_app(engine):
             raise HTTPException(403)
         message = (body.message or '').strip()
         if message and not public_text(message):
-            raise HTTPException(422)
+            return error_response(422, "PRIVATE_INFO_NOT_ALLOWED", "Remove contact details, links and ID numbers from the message.")
         existing = db.scalar(select(Introduction).where(Introduction.sender_id == login.user_id,
                             Introduction.recipient_id == target_id, Introduction.status == 'PENDING'))
         if existing:

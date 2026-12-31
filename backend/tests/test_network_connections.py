@@ -211,3 +211,66 @@ def test_controlled_number_normalization(monkeypatch):
                           ('+15550100000?text=unsafe',None), ('+15550100000\n123',None)]:
         monkeypatch.setattr('app.network.key',lambda name:raw)
         assert phone_for(account)==expected
+
+
+def test_real_signup_mentor_is_not_marked_demo(accounts):
+    _, client, _, founder, _, _ = accounts
+    signup = client.post(API + '/auth/signup', json=dict(
+        full_name='Priya Kulkarni', username='priya_mentor',
+        password='password123', city='Pune', language='mr', role='mentor',
+    ))
+    assert signup.status_code == 201
+    headers = {'Authorization': 'Bearer ' + signup.json()['access_token']}
+    me = client.get(API + '/network/me', headers=headers).json()
+    assert me['demo'] is False and me['opted_in'] is False and me['details'] is None
+    saved = client.put(API + '/network/me', headers=headers, json=dict(
+        role='mentor', display_name='Priya Kulkarni', city='Pune', trade='Food costing',
+        languages=['mr', 'en'], industries=['food'],
+        specialty={'mr': 'पापड खर्च नियोजन', 'en': 'Papad costing'},
+        background={'en': 'Home food founder'}, years=6, guidance='voice', availability='evenings',
+    ))
+    assert saved.status_code == 200 and saved.json()['demo'] is False
+    assert client.patch(API + '/network/me', headers=headers, json={'opted_in': True}).status_code == 200
+    listing = next(p for p in client.get(API + '/network/profiles', headers=founder).json()['directory']
+                   if p['display_name'] == 'Priya Kulkarni')
+    assert listing['demo'] is False and listing['details']['years'] == 6
+
+
+def test_request_message_validator_allows_normal_text_and_blocks_private_info(accounts):
+    from app.network import public_text
+
+    for ok in (
+        'Need 50 food pouches for homemade papad.',
+        'Need 50 pouches.In stock?',
+        'Hello, looking for packaging guidance.',
+        'Need 50 pouches (250g) for Rs 100 - 150.',
+        'Delivery by 2026-12-31.',
+        'Budget around 1000 - 2000 rupees.',
+        'Looking for 50 pouches @ Rs 3 each.',
+        'Need help with my pan shop.',
+    ):
+        assert public_text(ok) == ok, ok
+
+    for blocked in (
+        'Call 9876543210',
+        'Call ९८७६५ ४३२१०',
+        'Reach me at +91 98765 43210',
+        'Call 123-4567',
+        'a@example.com',
+        'https://example.com',
+        'www.myshop.in',
+        'wa.me/919876543210',
+        'visit example.com',
+        'check myshop.in',
+        'PAN ABCDE1234F',
+        '1234 5678 9012',
+    ):
+        assert public_text(blocked) == '', blocked
+
+    _, client, ids, founder, _, _ = accounts
+    good = send(client, founder, ids['demo_boxes'], 'Need 50 food pouches for homemade papad.')
+    assert good.status_code == 200 and good.json()['message'] == 'Need 50 food pouches for homemade papad.'
+    bad = send(client, founder, ids['demo_boxes'], 'visit myshop.in')
+    assert bad.status_code == 422 and bad.json()['error']['code'] == 'PRIVATE_INFO_NOT_ALLOWED'
+    schema_bad = client.post(REQUESTS, headers=founder, json={'recipient_id': 'bad-id', 'purpose': 'supply_inquiry', 'consent_to_share_contact_on_accept': True})
+    assert schema_bad.status_code == 422 and 'recipient_id' in schema_bad.json()['error']['message'] and 'bad-id' not in schema_bad.json()['error']['message']

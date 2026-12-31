@@ -48,11 +48,13 @@ def demo_path() -> Path:
 
 
 def database(path: Path):
-    engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+    engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False, "timeout": 15})
 
     @event.listens_for(engine, "connect")
     def enforce_foreign_keys(connection, _record):
         connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=15000")
+        connection.execute("PRAGMA journal_mode=WAL")
 
     return engine
 
@@ -156,3 +158,14 @@ class FounderRoadmap(Base):
     updated_at: Mapped[int]
 active_intro_pair = Index("uq_active_intro_pair", Introduction.sender_id, Introduction.recipient_id,
                           unique=True, sqlite_where=text("status IN ('PENDING','ACCEPTED')"))
+
+
+class SchemeApplication(Base):
+    __tablename__ = "scheme_applications"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    scheme_id: Mapped[str] = mapped_column(primary_key=True)
+    status: Mapped[str]
+    revision: Mapped[int]
+    created_at: Mapped[int]
+    updated_at: Mapped[int]
+    opened_at: Mapped[int | None]

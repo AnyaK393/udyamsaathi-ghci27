@@ -4,23 +4,53 @@ from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from .voice import key, safe_text
+from .voice import key
 
 CONSENT_VERSION = 'demo-v1'
 
+_EMAIL_RE = re.compile(r'\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b', re.I)
+_URL_RE = re.compile(r'(?:https?://\S+|\bwww\.\S+|\bwa\.me(?:/\S*)?|\bt\.me/\S+)', re.I)
+_DOMAIN_RE = re.compile(
+    r'(?<![\w@])(?:[a-z0-9-]+\.)+(?:[cC][oO][mM]|[nN][eE][tT]|[oO][rR][gG]|co\.in|in|io|me|info|biz|app|dev|shop|store|online|site|link|xyz|ly)(?:/\S*)?\b'
+)
+_ID_RE = re.compile(
+    r'\b[A-Z]{5}\d{4}[A-Z]\b'
+    r'|\b[\d०-९]{4}[\s-][\d०-९]{4}[\s-][\d०-९]{4}\b'
+    r'|\b[\d०-९]{12}\b'
+    r'|\b(?:aadhaar|aadhar|pan\s+number|phone\s+number|contact\s+number|mobile\s+number)\b'
+    r'|आधार\s*(?:नंबर|क्रमांक|कार्ड|संख्या|number|card)|फोन नंबर|मोबाईल नंबर',
+    re.I,
+)
+_PHONE_CANDIDATE_RE = re.compile(r'(?:\+[\s-]*)?[\d०-९](?:[\d०-९().]|-(?!\s)|\s+(?!-))*[\d०-९]')
+_DATE_RE = re.compile(r'^(?:[\d०-९]{4}-[\d०-९]{2}-[\d०-९]{2}|[\d०-९]{2}-[\d०-९]{2}-[\d०-९]{4})$')
+_DIGIT_RE = re.compile(r'[\d०-९]')
+
+
+def contains_private_info(value: str) -> bool:
+    if _EMAIL_RE.search(value) or _URL_RE.search(value) or _DOMAIN_RE.search(value) or _ID_RE.search(value):
+        return True
+    for match in _PHONE_CANDIDATE_RE.finditer(value):
+        candidate = match.group(0).strip()
+        if _DATE_RE.match(candidate):
+            continue
+        if len(_DIGIT_RE.findall(candidate)) >= 7:
+            return True
+    return False
+
 
 def public_text(value):
-    if not isinstance(value, str) or not safe_text(value):
+    if not isinstance(value, str):
         return ''
-    if re.search(r'(?:\d[\s().+/-]*){7}|https?://|www\.|wa\.me/', value, re.I):
+    text = value.strip()
+    if not text or contains_private_info(text):
         return ''
-    return value.strip()
+    return text
 
 
 def visible_profile(profile):
     return {'id': profile.user_id, 'display_name': public_text(profile.display_name), 'role': profile.role,
             'trade': public_text(profile.trade), 'city': public_text(profile.city), 'pin': profile.pin,
-            'language': profile.language, 'tag': profile.tag, 'demo': True}
+            'language': profile.language, 'tag': profile.tag, 'demo': profile.tag == 'Demo'}
 
 
 def allowed_match(founder, target):
@@ -89,18 +119,22 @@ def public_intro(intro, handoff_mode=None):
 
 def listing_details(body):
     details = body.model_dump(exclude={'role', 'display_name', 'city', 'trade'})
-    if any(not public_text(value) for value in (body.display_name, body.trade, body.city)):
-        raise HTTPException(422)
+    for field_name, value in (('display_name', body.display_name), ('trade', body.trade), ('city', body.city)):
+        if not public_text(value):
+            raise ValueError(f'Remove contact details, links or ID numbers from {field_name}.')
     details['languages'] = list(dict.fromkeys(body.languages))
     if body.role == 'mentor':
         details['industries'] = list(dict.fromkeys(body.industries))
         details['industry'] = details['industries'][0]
     elif round(body.price, 2) != body.price:
-        raise HTTPException(422)
+        raise ValueError('Price can have at most 2 decimal places.')
     for field in ('specialty', 'background') if body.role == 'mentor' else ('specialty',):
         translations = details[field]
-        if any(not public_text(v) or len(v) > 180 for v in translations.values()):
-            raise HTTPException(422)
+        for lang, value in translations.items():
+            if len(value) > 180:
+                raise ValueError(f'{field} ({lang}) must be 180 characters or fewer.')
+            if not public_text(value):
+                raise ValueError(f'Remove contact details, links or ID numbers from {field} ({lang}).')
         fallback = translations.get('en') or next(iter(translations.values()))
         details[field] = {lang: translations.get(lang, fallback) for lang in ('en', 'hi', 'mr')}
     return details
