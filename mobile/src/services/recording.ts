@@ -1,5 +1,5 @@
 export const MAX_RECORDING_BYTES = 5_000_000;
-export const MAX_RECORDING_SECONDS = 60;
+export const MAX_RECORDING_SECONDS = 30;
 
 export type RecordingClip = {
   uri: string;

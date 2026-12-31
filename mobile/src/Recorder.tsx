@@ -50,7 +50,7 @@ export function Recorder({
   disabled,
   onLocalAction,
 }: {
-  upload?: (uri: string) => Promise<boolean>;
+  upload?: (uri: string, bytes: Uint8Array) => Promise<boolean>;
   disabled: boolean;
   onLocalAction?: () => void;
 }) {
@@ -66,6 +66,13 @@ export function Recorder({
   const currentUriRef = useRef<string | null>(null);
   const loadedUriRef = useRef<string | null>(null);
   const focusedRef = useRef(false);
+  const uploadRef = useRef(upload);
+  const autoAttemptedUriRef = useRef<string | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+
+  useEffect(() => {
+    uploadRef.current = upload;
+  }, [upload]);
 
   const player = useAudioPlayer(null);
   const playerStatus = useAudioPlayerStatus(player);
@@ -80,6 +87,53 @@ export function Recorder({
       /* Audio mode fallback is handled when preview starts. */
     }
   }, []);
+
+  const clear = useCallback(() => {
+    onLocalAction?.();
+    fail("");
+    try {
+      player.pause();
+      player.replace(null);
+    } catch {
+      /* Player may already be idle. */
+    }
+    loadedUriRef.current = null;
+    autoAttemptedUriRef.current = null;
+    discardFile(currentUriRef.current);
+    currentUriRef.current = null;
+    lastDurationRef.current = 0;
+    setClip(null);
+  }, [onLocalAction, player]);
+
+  const runUpload = useCallback(
+    async (uri: string) => {
+      const uploader = uploadRef.current;
+      if (!uploader) return;
+      try {
+        player.pause();
+      } catch {
+        /* Player may already be idle. */
+      }
+      setTranscribing(true);
+      try {
+        const bytes = await new File(uri).bytes();
+        const ok = await uploader(uri, bytes);
+        if (ok && currentUriRef.current === uri) {
+          clear();
+        }
+      } catch (err) {
+        fail(
+          extractErrorMessage(
+            err,
+            t("ऑडिओ फाईल वाचता आली नाही.", "Could not read recorded audio file."),
+          ),
+        );
+      } finally {
+        setTranscribing(false);
+      }
+    },
+    [clear, player],
+  );
 
   const finalizeClip = useCallback(
     async (
@@ -112,6 +166,10 @@ export function Recorder({
         loadedUriRef.current = null;
         setClip(validated);
         fail("");
+        if (uploadRef.current && autoAttemptedUriRef.current !== validated.uri) {
+          autoAttemptedUriRef.current = validated.uri;
+          void runUpload(validated.uri);
+        }
       } catch (err) {
         discardFile(uri);
         currentUriRef.current = null;
@@ -120,7 +178,7 @@ export function Recorder({
         fail(extractErrorMessage(err, t("ध्वनी जतन करता आला नाही.", "Could not save the recording.")));
       }
     },
-    [restorePlaybackMode, t],
+    [restorePlaybackMode, runUpload, t],
   );
 
   const handleRecordingStatus = useCallback(
@@ -161,21 +219,7 @@ export function Recorder({
     }
   }, [state.isRecording, state.durationMillis]);
 
-  const clear = useCallback(() => {
-    onLocalAction?.();
-    fail("");
-    try {
-      player.pause();
-      player.replace(null);
-    } catch {
-      /* Player may already be idle. */
-    }
-    loadedUriRef.current = null;
-    discardFile(currentUriRef.current);
-    currentUriRef.current = null;
-    lastDurationRef.current = 0;
-    setClip(null);
-  }, [onLocalAction, player]);
+
 
   useFocusEffect(
     useCallback(() => {
@@ -376,14 +420,17 @@ export function Recorder({
       {clip ? (
         <>
           <Text>
-            {t("रेकॉर्ड झाले", "Recorded")} · {shownDuration}
+            {transcribing
+              ? t("लिप्यंतरण सुरू आहे...", "Transcribing...", "लिप्यंतरण चल रहा है...")
+              : `${t("रेकॉर्ड झाले", "Recorded", "रिकॉर्ड हुआ")} · ${shownDuration}`}
           </Text>
           <Button
             light
+            disabled={transcribing}
             title={
               playerStatus.playing
-                ? t("ऐकणे थांबवा", "Stop preview")
-                : t("रेकॉर्डिंग ऐका", "Preview recording")
+                ? t("ऐकणे थांबवा", "Stop preview", "सुनना रोकें")
+                : t("रेकॉर्डिंग ऐका", "Preview recording", "रिकॉर्डिंग सुनें")
             }
             onPress={() => {
               void preview();
@@ -391,22 +438,21 @@ export function Recorder({
           />
           {upload && (
             <Button
-              disabled={disabled}
-              title={t("क्लाउडवर पाठवा", "Upload for transcription")}
-              onPress={async () => {
-                try {
-                  player.pause();
-                } catch {
-                  /* Player may already be idle. */
-                }
-                if (await upload(clip.uri)) clear();
+              disabled={disabled || transcribing}
+              title={
+                transcribing
+                  ? t("लिप्यंतरण सुरू आहे...", "Transcribing...", "लिप्यंतरण चल रहा है...")
+                  : t("पुन्हा लिप्यंतरण करा", "Retry transcription", "फिर से लिप्यंतरण करें")
+              }
+              onPress={() => {
+                void runUpload(clip.uri);
               }}
             />
           )}
           <Button
             light
-            disabled={disabled}
-            title={t("रेकॉर्डिंग हटवा", "Discard recording")}
+            disabled={disabled || transcribing}
+            title={t("रेकॉर्डिंग हटवा", "Discard recording", "रिकॉर्डिंग हटाएँ")}
             onPress={clear}
           />
         </>

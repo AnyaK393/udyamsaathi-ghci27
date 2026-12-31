@@ -68,17 +68,22 @@ def test_phase1_routes_require_founder_session(setup):
     assert client.post("/api/v1/voice/transcribe", headers=supplier, files=files, data=data).status_code == 403
 
 
-def test_transcribe_live_mock_and_extension_mapping(setup, monkeypatch):
+def test_transcribe_live_sarvam_languages_and_extension_mapping(setup, monkeypatch):
     client, _, passwords = setup
     headers = sign_in(client, passwords)
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setenv("SARVAM_API_KEY", "test-sarvam-key")
     captured = {}
 
     def fake_post(url, **kwargs):
         captured["url"] = url
+        captured["headers"] = kwargs["headers"]
         captured["filename"] = kwargs["files"]["file"][0]
         captured["data"] = kwargs["data"]
-        return httpx.Response(200, json={"text": "मला पापड विकायचे आहेत."}, request=httpx.Request("POST", url))
+        return httpx.Response(
+            200,
+            json={"transcript": "मला पापड विकायचे आहेत.", "language_code": "mr-IN"},
+            request=httpx.Request("POST", url),
+        )
 
     monkeypatch.setattr("app.voice.httpx.post", fake_post)
     files, data = upload_form(audio=b"RIFFWAVE", mime="audio/wav", language="mr", filename="idea.wav")
@@ -91,54 +96,88 @@ def test_transcribe_live_mock_and_extension_mapping(setup, monkeypatch):
         "mode": "live",
         "fallback_reason": None,
     }
+    assert captured["url"] == "https://api.sarvam.ai/speech-to-text"
+    assert captured["headers"] == {"api-subscription-key": "test-sarvam-key"}
     assert captured["filename"] == "idea.wav"
-    assert captured["data"]["model"] == "whisper-large-v3-turbo"
-    assert captured["data"]["language"] == "mr"
+    assert captured["data"] == {"model": "saaras:v4", "language_code": "mr-IN", "mode": "codemix"}
+
+    # Hindi uses codemix; English uses transcribe.
+    for lang, bcp47, expected_mode, text_out in [
+        ("hi", "hi-IN", "codemix", "मुझे पापड़ बेचने हैं।"),
+        ("en", "en-IN", "transcribe", "I want to sell papad."),
+    ]:
+        monkeypatch.setattr(
+            "app.voice.httpx.post",
+            lambda url, _lang=bcp47, _txt=text_out, **kw: (
+                captured.update({"data": kw["data"]})
+                or httpx.Response(200, json={"transcript": _txt, "language_code": _lang}, request=httpx.Request("POST", url))
+            ),
+        )
+        f, d = upload_form(mime="audio/x-m4a", language=lang)
+        r = client.post("/api/v1/voice/transcribe", headers=headers, files=f, data=d)
+        assert r.status_code == 200 and r.json()["mode"] == "live" and r.json()["language"] == lang
+        assert r.json()["transcript"] == text_out
+        assert captured["data"] == {"model": "saaras:v4", "language_code": bcp47, "mode": expected_mode}
 
 
-def test_transcribe_accepts_x_m4a_and_falls_back_on_provider_error(setup, monkeypatch):
+def test_transcribe_never_returns_fixture_and_reports_distinct_errors(setup, monkeypatch):
     client, _, passwords = setup
     headers = sign_in(client, passwords)
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
 
-    def fail_post(*_args, **_kwargs):
-        raise httpx.TimeoutException("timeout")
+    # Missing key -> 503 STT_NOT_CONFIGURED
+    monkeypatch.setenv("SARVAM_API_KEY", "")
+    monkeypatch.setattr("app.voice.key", lambda _name: "")
+    files, data = upload_form()
+    no_key = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert no_key.status_code == 503 and no_key.json()["error"]["code"] == "STT_NOT_CONFIGURED"
 
-    monkeypatch.setattr("app.voice.httpx.post", fail_post)
-    files, data = upload_form(mime="audio/x-m4a", language="hi")
-    resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
-    assert resp.status_code == 200
-    assert resp.json() == {
-        "transcript": "",
-        "language": "hi",
-        "needs_review": True,
-        "mode": "fixture",
-        "fallback_reason": "timeout",
-    }
+    monkeypatch.setattr("app.voice.key", lambda name: "test-sarvam-key" if name == "SARVAM_API_KEY" else "")
 
+    for provider_status, expected_status, expected_code, expected_retry in [
+        (403, 502, "STT_AUTH_ERROR", False),
+        (400, 422, "STT_INVALID_AUDIO", False),
+        (429, 429, "STT_QUOTA_EXCEEDED", True),
+        (500, 502, "STT_PROVIDER_ERROR", True),
+    ]:
+        monkeypatch.setattr(
+            "app.voice.httpx.post",
+            lambda url, _s=provider_status, *_a, **_kw: httpx.Response(_s, json={"error": {"message": "fail"}}, request=httpx.Request("POST", url)),
+        )
+        r = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+        assert r.status_code == expected_status
+        assert r.json()["error"]["code"] == expected_code
+        assert r.json()["error"]["retryable"] is expected_retry
+        assert "transcript" not in r.json()
 
-def test_transcribe_reports_quota_fallback_reason(setup, monkeypatch):
-    client, _, passwords = setup
-    headers = sign_in(client, passwords)
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    # Empty transcript -> 422 STT_INVALID_AUDIO
     monkeypatch.setattr(
         "app.voice.httpx.post",
-        lambda url, *_a, **_kw: httpx.Response(429, request=httpx.Request("POST", url)),
+        lambda url, *_a, **_kw: httpx.Response(200, json={"transcript": "   ", "language_code": "mr-IN"}, request=httpx.Request("POST", url)),
     )
-    files, data = upload_form()
-    resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
-    assert resp.status_code == 200
-    assert resp.json()["mode"] == "fixture"
-    assert resp.json()["fallback_reason"] == "quota_exceeded"
+    empty = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert empty.status_code == 422 and empty.json()["error"]["code"] == "STT_INVALID_AUDIO"
+
+    # Timeout/network failure -> 503 STT_NETWORK_ERROR
+    def fail_timeout(*_args, **_kwargs):
+        raise httpx.TimeoutException("timeout")
+
+    monkeypatch.setattr("app.voice.httpx.post", fail_timeout)
+    net = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
+    assert net.status_code == 503 and net.json()["error"]["code"] == "STT_NETWORK_ERROR"
+    assert net.json()["error"]["retryable"] is True
 
 
 def test_transcribe_rejects_sensitive_transcript_output(setup, monkeypatch):
     client, _, passwords = setup
     headers = sign_in(client, passwords)
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setenv("SARVAM_API_KEY", "test-sarvam-key")
     monkeypatch.setattr(
         "app.voice.httpx.post",
-        lambda url, *_a, **_kw: httpx.Response(200, json={"text": "माझा आधार 1234 5678 9012 आहे"}, request=httpx.Request("POST", url)),
+        lambda url, *_a, **_kw: httpx.Response(
+            200,
+            json={"transcript": "माझा आधार 1234 5678 9012 आहे", "language_code": "mr-IN"},
+            request=httpx.Request("POST", url),
+        ),
     )
     files, data = upload_form()
     resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
@@ -149,7 +188,7 @@ def test_transcribe_rejects_sensitive_transcript_output(setup, monkeypatch):
     ("audio", "mime", "language", "ack"),
     [
         (b"", "audio/mp4", "mr", "true"),
-        (b"abc", "audio/ogg", "mr", "true"),
+        (b"abc", "audio/flac", "mr", "true"),
         (b"abc", "audio/mp4", "fr", "true"),
         (b"abc", "audio/mp4", "mr", "false"),
     ],
@@ -164,12 +203,11 @@ def test_transcribe_validation_rejects_bad_uploads(setup, audio, mime, language,
 def test_transcribe_size_limit_matches_5mb_spec(setup, monkeypatch):
     client, _, passwords = setup
     headers = sign_in(client, passwords)
-    monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setattr("app.voice.key", lambda _name: "")
-    # 4.5 MB should be accepted now (previously rejected at 4 MB).
+    # 4.5 MB passes upload validation and reaches STT_NOT_CONFIGURED (not 413).
     files, data = upload_form(audio=b"a" * 4_500_000)
     ok = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
-    assert ok.status_code == 200 and ok.json()["mode"] == "fixture" and ok.json()["fallback_reason"] == "no_key"
+    assert ok.status_code == 503 and ok.json()["error"]["code"] == "STT_NOT_CONFIGURED"
     # Over MAX_BODY_BYTES must return 413.
     big_files, big_data = upload_form(audio=b"a" * (MAX_BODY_BYTES + 10))
     too_big = client.post("/api/v1/voice/transcribe", headers=headers, files=big_files, data=big_data)
@@ -277,12 +315,12 @@ def test_synthetic_unseen_idea_uses_gemini_and_returns_questions(monkeypatch):
 
 
 def test_provider_failure_never_invents_a_transcript(monkeypatch):
-    from app.voice import transcribe
+    from app.voice import SttError, transcribe
     monkeypatch.setattr('app.voice.key', lambda _name: '')
-    result = transcribe(b'fake-audio', 'audio/mp4', 'hi')
-    assert result['mode'] == 'fixture'
-    assert result['transcript'] == ''
-    assert result['fallback_reason'] == 'no_key'
+    with pytest.raises(SttError) as err:
+        transcribe(b'fake-audio', 'audio/mp4', 'hi')
+    assert err.value.code == 'STT_NOT_CONFIGURED'
+    assert err.value.status_code == 503
 
 
 def test_phone_repair_is_a_valid_business_idea():

@@ -85,18 +85,30 @@ export function Voice({
       await action();
       return true;
     } catch (e) {
+      const code = e instanceof Error ? e.message : "";
+      const isTimeout = e instanceof Error && e.name === "AbortError";
       fail(
-        e instanceof Error && e.message === "TRANSCRIPTION_UNAVAILABLE"
-          ? t("लिप्यंतरण उपलब्ध नाही. तुमची कल्पना खाली लिहा.", "Transcription unavailable. Type your idea below.", "लिप्यंतरण उपलब्ध नहीं है। अपना विचार नीचे लिखें।")
-          : e instanceof Error && e.message === "STALE"
-          ? t(
-              "प्रोफाइल बदलले. पुन्हा लॉगिन करा.",
-              "Profile changed. Sign in again.",
-            )
-          : t(
-              "प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.",
-              "Request failed. Retry or sign in again.",
-            ),
+        code === "STT_NOT_CONFIGURED"
+          ? t("सर्व्हरवर Sarvam की जोडलेली नाही.", "Sarvam STT is not configured on the backend.", "सर्वर पर Sarvam कुंजी कॉन्फ़िगर नहीं है।")
+          : code === "STT_AUTH_ERROR"
+          ? t("Sarvam ऑथेंटिकेशन अयशस्वी. सर्व्हर की तपासा.", "Sarvam authentication failed. Check the backend API key.", "Sarvam प्रमाणीकरण विफल रहा। सर्वर कुंजी जाँचें।")
+          : code === "STT_INVALID_AUDIO" || code === "INVALID_INPUT"
+          ? t("हा आवाज स्पष्ट नाही किंवा अयोग्य आहे. ३० सेकंदांपर्यंत पुन्हा बोला.", "Audio could not be transcribed. Record a clear clip (max 30 seconds).", "ऑडियो स्पष्ट नहीं है या अमान्य है। 30 सेकंड तक फिर से रिकॉर्ड करें।")
+          : code === "UPLOAD_TOO_LARGE"
+          ? t("रेकॉर्डिंग खूप मोठे आहे (कमाल ५ MB).", "Recording is too large (5 MB max).", "रिकॉर्डिंग बहुत बड़ी है (अधिकतम 5 MB)।")
+          : code === "STT_QUOTA_EXCEEDED"
+          ? t("Sarvam मर्यादा किंवा क्रेडिट संपले आहेत. थोड्या वेळाने पुन्हा प्रयत्न करा.", "Sarvam rate limit or quota reached. Retry shortly.", "Sarvam सीमा या क्रेडिट समाप्त हो गए हैं। थोड़ी देर बाद प्रयास करें।")
+          : code === "STT_NETWORK_ERROR" || isTimeout
+          ? t("Sarvam सेवेशी संपर्क झाला नाही. नेटवर्क तपासा आणि पुन्हा प्रयत्न करा.", "Could not reach transcription service. Check network and retry.", "ट्रांसक्रिप्शन सेवा से संपर्क नहीं हो सका। नेटवर्क जाँचें और फिर प्रयास करें।")
+          : code === "STT_PROVIDER_ERROR" || code === "MODE" || code === "TRANSCRIPT" || code === "TRANSCRIPTION_UNAVAILABLE"
+          ? t("लिप्यंतरण अयशस्वी झाले. पुन्हा प्रयत्न करा किंवा खाली लिहा.", "Transcription failed. Retry or type below.", "लिप्यंतरण विफल रहा। फिर प्रयास करें या नीचे लिखें।")
+          : code === "UNAUTHENTICATED"
+          ? t("सत्र संपले आहे. पुन्हा लॉगिन करा.", "Session expired. Sign in again.", "सत्र समाप्त हो गया है। फिर से साइन इन करें।")
+          : code === "STALE"
+          ? t("प्रोफाइल बदलले. पुन्हा लॉगिन करा.", "Profile changed. Sign in again.", "प्रोफ़ाइल बदल गई है। फिर से साइन इन करें।")
+          : code
+          ? `${t("प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.", "Request failed. Retry or sign in again.", "अनुरोध विफल रहा। फिर प्रयास करें या साइन इन करें।")} (${code})`
+          : t("प्रक्रिया अयशस्वी. पुन्हा प्रयत्न करा.", "Request failed. Retry or sign in again.", "अनुरोध विफल रहा। फिर प्रयास करें या साइन इन करें।"),
       );
       return false;
     } finally {
@@ -185,9 +197,9 @@ export function Voice({
           onLocalAction={() => fail("")}
           upload={
             client && consent
-              ? (uri) =>
+              ? (uri, bytes) =>
                   run(async () =>
-                    change(await client.transcribe(uri, lang)),
+                    change(await client.transcribe(uri, lang, bytes)),
                   )
               : undefined
           }

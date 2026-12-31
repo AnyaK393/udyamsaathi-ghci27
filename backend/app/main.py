@@ -36,7 +36,7 @@ from .schemas import (
     NetworkOptIn,
 )
 from .security import hash_password, token_hash, valid_password
-from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
+from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
@@ -56,10 +56,10 @@ ERRORS = {
 }
 
 
-def error_response(status, code=None, message=None):
+def error_response(status, code=None, message=None, *, retryable=None):
     default_code, default_message = ERRORS.get(status, ("REQUEST_FAILED", "The request could not be completed."))
     code, message = code or default_code, message or default_message
-    body = ApiError(error=ErrorDetail(code=code, message=message, retryable=status == 503),
+    body = ApiError(error=ErrorDetail(code=code, message=message, retryable=status == 503 if retryable is None else retryable),
                     request_id=uuid4())
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
     return JSONResponse(body.model_dump(mode="json"), status_code=status, headers=headers)
@@ -201,7 +201,7 @@ def create_app(engine):
         return extract(body.text, body.synthetic_acknowledged, body.language)
 
     @app.post("/api/v1/voice/transcribe", response_model=Transcription,
-              responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 503)})
+              responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 429, 502, 503)})
     async def voice_transcribe(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
@@ -215,7 +215,10 @@ def create_app(engine):
             body.extend(chunk)
             if len(body) > MAX_BODY_BYTES:
                 raise HTTPException(413)
-        return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
+        try:
+            return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
+        except SttError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
 
     @app.post("/api/v1/business/analyze")
     def business_analyze(body: BusinessScenario, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):

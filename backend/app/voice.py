@@ -25,13 +25,29 @@ FIELDS = {
 SAMPLE = 'मला घरचे पापड विकायचे आहेत. माझी बचत ₹20,000 आहे. 250 ग्रॅम पाकिटाची किंमत ₹50 ठेवायची आहे.'
 MAX_AUDIO_BYTES = 5_000_000
 MAX_BODY_BYTES = 5_100_000
+SARVAM_STT_URL = 'https://api.sarvam.ai/speech-to-text'
+SARVAM_STT_MODEL = 'saaras:v4'
+SARVAM_LANG_CODES = {'mr': 'mr-IN', 'hi': 'hi-IN', 'en': 'en-IN'}
+LANG_FROM_SARVAM = {value: code for code, value in SARVAM_LANG_CODES.items()}
 MIME_EXTENSIONS = {
     'audio/mp4': 'm4a',
     'audio/x-m4a': 'm4a',
     'audio/m4a': 'm4a',
+    'audio/aac': 'aac',
     'audio/mpeg': 'mp3',
     'audio/wav': 'wav',
+    'audio/webm': 'webm',
+    'audio/ogg': 'ogg',
 }
+
+
+class SttError(Exception):
+    def __init__(self, status_code: int, code: str, message: str, *, retryable: bool = False):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.retryable = retryable
 DEVANAGARI_DIGITS = str.maketrans('०१२३४५६७८९', '0123456789')
 AMOUNT_PATTERN = r'(?:₹|rs\.?\s*)([\d,०-९]+)|([\d,०-९]+)\s*(?:रुपये|रुपयां|rupees?|rs\.?)'
 CAPITAL_KEYWORDS = r'(?:बचत|budget|savings?|capital|भांडवल)'
@@ -128,31 +144,49 @@ def _http_fallback_reason(exc):
 
 
 def transcribe(audio, mime, language):
-    api_key = key('GROQ_API_KEY')
+    api_key = key('SARVAM_API_KEY')
     if not api_key:
-        return {'transcript': '', 'language': language, 'needs_review': True, 'mode': 'fixture', 'fallback_reason': 'no_key'}
+        raise SttError(503, 'STT_NOT_CONFIGURED', 'Sarvam speech-to-text is not configured on the backend.')
     ext = MIME_EXTENSIONS.get(mime, 'm4a')
+    # Sarvam rejects non-standard audio/m4a; normalize to audio/mp4.
+    upload_mime = 'audio/mp4' if mime == 'audio/m4a' else mime
+    sarvam_lang = SARVAM_LANG_CODES[language]
+    # Use codemix for Marathi/Hindi so native script and embedded English terms stay intact; keep English verbatim.
+    stt_mode = 'codemix' if language in {'mr', 'hi'} else 'transcribe'
     try:
-        response = httpx.post('https://api.groq.com/openai/v1/audio/transcriptions',
-                              headers={'Authorization': 'Bearer ' + api_key},
-                              files={'file': (f'idea.{ext}', audio, mime)},
-                              data={'model': 'whisper-large-v3-turbo', 'response_format': 'json', 'language': language},
-                              timeout=20)
-        response.raise_for_status()
-        transcript = response.json()['text'].strip()
-        if not transcript:
-            raise ValueError('Empty transcript')
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        return {
-            'transcript': '',
-            'language': language,
-            'needs_review': True,
-            'mode': 'fixture',
-            'fallback_reason': _http_fallback_reason(exc),
-        }
+        response = httpx.post(
+            SARVAM_STT_URL,
+            headers={'api-subscription-key': api_key},
+            files={'file': (f'idea.{ext}', audio, upload_mime)},
+            data={'model': SARVAM_STT_MODEL, 'language_code': sarvam_lang, 'mode': stt_mode},
+            timeout=25,
+        )
+    except (httpx.TimeoutException, httpx.ConnectError, httpx.NetworkError) as exc:
+        raise SttError(503, 'STT_NETWORK_ERROR', 'Could not reach Sarvam speech-to-text. Check connection and retry.', retryable=True) from exc
+    except httpx.HTTPError as exc:
+        raise SttError(502, 'STT_PROVIDER_ERROR', 'Sarvam speech-to-text request failed. Please retry.', retryable=True) from exc
+
+    if response.status_code in {401, 403}:
+        raise SttError(502, 'STT_AUTH_ERROR', 'Sarvam authentication failed. Check SARVAM_API_KEY on the backend.')
+    if response.status_code == 429:
+        raise SttError(429, 'STT_QUOTA_EXCEEDED', 'Sarvam rate limit or credit quota reached. Retry shortly.', retryable=True)
+    if response.status_code in {400, 413, 415, 422}:
+        raise SttError(422, 'STT_INVALID_AUDIO', 'Sarvam could not process this audio. Record a clear clip up to 30 seconds.')
+    if response.status_code >= 500 or response.status_code != 200:
+        raise SttError(502, 'STT_PROVIDER_ERROR', 'Sarvam speech-to-text failed. Please retry.', retryable=True)
+
+    try:
+        payload = response.json()
+        transcript = payload['transcript'].strip()
+        returned_lang = payload.get('language_code')
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise SttError(502, 'STT_PROVIDER_ERROR', 'Sarvam returned an invalid transcription response.', retryable=True) from exc
+    if not transcript:
+        raise SttError(422, 'STT_INVALID_AUDIO', 'No speech detected in the recording. Please speak clearly and retry.')
     if not safe_text(transcript):
         raise HTTPException(422)
-    return {'transcript': transcript, 'language': language, 'needs_review': True, 'mode': 'live', 'fallback_reason': None}
+    resolved_lang = LANG_FROM_SARVAM.get(returned_lang, language)
+    return {'transcript': transcript, 'language': resolved_lang, 'needs_review': True, 'mode': 'live', 'fallback_reason': None}
 
 
 def extract(text, synthetic_acknowledged=False, language='mr'):

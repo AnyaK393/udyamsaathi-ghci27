@@ -38,3 +38,21 @@ test("extractErrorMessage returns real error cause instead of generic auth text"
   assert.equal(extractErrorMessage("MediaRecorder stop failed", "fallback"), "MediaRecorder stop failed");
   assert.equal(extractErrorMessage(null, "fallback"), "fallback");
 });
+
+import { signIn } from "../src/services/api.ts";
+
+test("transcribe rejects fixture responses and surfaces distinct STT error codes", async (t) => {
+  const responses = [
+    Response.json({ status: "ready", synthetic_only: true }),
+    Response.json({ access_token: "tok", token_type: "bearer", role: "founder", full_name: "Test", language: "mr", mode: "live" }),
+    Response.json({ founder_id: "369c9d0e-7ca0-4def-bd1e-b2a45d437df2", profile_revision: 0, confirmed_fields: {}, mode: "live" }),
+    Response.json({ mode: "live", transcript: "मला पापड विकायचे आहेत.", language: "mr", needs_review: true }),
+    Response.json({ mode: "fixture", transcript: "fake", language: "mr", needs_review: true }),
+    Response.json({ error: { code: "STT_QUOTA_EXCEEDED", message: "Quota", retryable: true }, request_id: "1" }, { status: 429 }),
+  ];
+  t.mock.method(globalThis, "fetch", async () => responses.shift());
+  const client = await signIn("https://demo.invalid", "demo");
+  assert.equal(await client.transcribe("file:///cache/rec.m4a", "mr", new Uint8Array([1, 2, 3])), "मला पापड विकायचे आहेत.");
+  await assert.rejects(client.transcribe("file:///cache/rec.m4a", "mr", new Uint8Array([1, 2, 3])), /MODE/);
+  await assert.rejects(client.transcribe("file:///cache/rec.m4a", "mr", new Uint8Array([1, 2, 3])), /STT_QUOTA_EXCEEDED/);
+});

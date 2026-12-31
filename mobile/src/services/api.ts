@@ -130,7 +130,7 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      pdf || path.endsWith("/scan") ? 30000 : 12000,
+      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") ? 30000 : 12000,
     );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {
@@ -139,8 +139,14 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
       });
       if (!res.ok) {
         if (res.status === 409 && path !== "/api/v1/auth/signup") throw Error("STALE");
-        const body: ApiError = await res.json();
-        throw Error(body.error.code);
+        let code = `HTTP_${res.status}`;
+        try {
+          const body: ApiError = await res.json();
+          if (body?.error?.code) code = body.error.code;
+        } catch {
+          /* Keep HTTP status code when response is not JSON. */
+        }
+        throw Error(code);
       }
       if (pdf) {
         if (
@@ -358,21 +364,34 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           body: JSON.stringify({ status }),
         });
       },
-      async transcribe(uri: string, language: string) {
+      async transcribe(uri: string, language: string, audioBytes?: Uint8Array) {
+        const ext = uri.split("?")[0].split(".").pop()?.toLowerCase() ?? "m4a";
+        const audioTypes: Record<string, string> = {
+          m4a: "audio/mp4",
+          mp4: "audio/mp4",
+          aac: "audio/aac",
+          mp3: "audio/mpeg",
+          wav: "audio/wav",
+          webm: "audio/webm",
+          ogg: "audio/ogg",
+        };
+        const safeExt = audioTypes[ext] ? ext : "m4a";
         const form = new FormData();
-        form.append("audio", {
-          uri,
-          name: "idea.m4a",
-          type: "audio/mp4",
-        } as unknown as Blob);
+        // Expo SDK 58 fetch rejects legacy { uri, name, type } objects; pass a Blob/bytes-backed part.
+        const audioPart = audioBytes
+          ? {
+              name: `idea.${safeExt}`,
+              type: audioTypes[safeExt],
+              bytes: async () => audioBytes,
+            }
+          : new Blob([], { type: audioTypes[safeExt] });
+        form.append("audio", audioPart as unknown as Blob);
         form.append("language", language);
         form.append("demo_acknowledged", "true");
         const result = await post<{ mode: string; transcript: string }>(
           "voice/transcribe",
           form,
-          true,
         );
-        if (result.mode !== "live") throw Error("TRANSCRIPTION_UNAVAILABLE");
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
         return result.transcript;
