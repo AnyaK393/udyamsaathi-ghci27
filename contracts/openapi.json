@@ -2775,12 +2775,6 @@
         "properties": {
           "display_name": {
             "type": "string",
-      "MentorEdit": {
-        "properties": {
-          "display_name": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 2,
             "title": "Display Name"
           },
           "city": {
@@ -2797,6 +2791,24 @@
             "title": "Language"
           }
         },
+        "type": "object",
+        "required": [
+          "display_name",
+          "city",
+          "language"
+        ],
+        "title": "MemorySignup"
+      },
+      "MentorEdit": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Display Name"
+          },
+          "city": {
+            "type": "string",
             "maxLength": 80,
             "minLength": 2,
             "title": "City"
@@ -2910,9 +2922,6 @@
         "required": [
           "display_name",
           "city",
-          "language"
-        ],
-        "title": "MemorySignup"
           "trade",
           "languages",
           "specialty",
@@ -3386,6 +3395,7 @@
           "created_at"
         ],
         "title": "StoredMessage"
+      },
       "SupplierEdit": {
         "properties": {
           "display_name": {
