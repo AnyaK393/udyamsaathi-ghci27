@@ -109,7 +109,7 @@ def test_transcribe_accepts_x_m4a_and_falls_back_on_provider_error(setup, monkey
     resp = client.post("/api/v1/voice/transcribe", headers=headers, files=files, data=data)
     assert resp.status_code == 200
     assert resp.json() == {
-        "transcript": SAMPLE,
+        "transcript": "",
         "language": "hi",
         "needs_review": True,
         "mode": "fixture",
@@ -257,6 +257,38 @@ def test_extract_never_sends_non_sample_text_to_gemini(setup, monkeypatch):
         "available_capital_paise": 2_000_000,
         "price_paise": 5000,
     }
+
+
+def test_synthetic_unseen_idea_uses_gemini_and_returns_questions(monkeypatch):
+    from app.voice import extract
+    monkeypatch.setattr('app.voice.key', lambda name: 'test-key' if name == 'GEMINI_API_KEY' else '')
+    calls = []
+    def fake_gemini(url, **kwargs):
+        calls.append(kwargs['json']['contents'][0]['parts'][0]['text'])
+        return httpx.Response(200, json={'candidates': [{'content': {'parts': [{'text': json.dumps({
+            'proposed_patch': {'product': 'tailoring', 'available_capital_paise': 5000000},
+            'questions': ['What sewing equipment do you already have?']
+        })}]}}]}, request=httpx.Request('POST', url))
+    monkeypatch.setattr('app.voice.httpx.post', fake_gemini)
+    result = extract('I want to start a tailoring business with ₹50,000 savings.', True)
+    assert result['mode'] == 'live' and result['proposed_patch']['product'] == 'tailoring'
+    assert result['questions'] == ['What sewing equipment do you already have?']
+    assert len(calls) == 1
+
+
+def test_provider_failure_never_invents_a_transcript(monkeypatch):
+    from app.voice import transcribe
+    monkeypatch.setattr('app.voice.key', lambda _name: '')
+    result = transcribe(b'fake-audio', 'audio/mp4', 'hi')
+    assert result['mode'] == 'fixture'
+    assert result['transcript'] == ''
+    assert result['fallback_reason'] == 'no_key'
+
+
+def test_phone_repair_is_a_valid_business_idea():
+    from app.voice import safe_text
+    assert safe_text('I want to start a mobile phone repair shop')
+    assert not safe_text('my phone number is 9876543210')
 
 
 @pytest.mark.parametrize(

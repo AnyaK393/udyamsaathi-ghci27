@@ -1,5 +1,7 @@
 # Anushka’s demo backend
 
+Current recovery check: 85 backend tests passed on 2026-12-31 outside the restricted sandbox. See `../docs/v2-known-limitations.md` for native/provider checks still open. Historical phase notes below are retained for context.
+
 Run these commands from the repository root on a laptop with Python 3.11. The dependency lock was tested with CPython 3.11.18 on Linux.
 
 ```bash
@@ -11,7 +13,7 @@ python -m app.seed
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Sunita (`sunita`) and the packaging supplier (`supplier`) both use `demo123`. Other directory accounts receive random passwords printed on first seed. Run `python -m app.seed` again to update existing Sunita and supplier accounts; this revokes their sessions but preserves founder data. For a deliberate reset, stop the server and run `python -m app.seed --reset`. This clears sessions, founder state, documents and introductions. To rehearse on a separate database, export `DEMO_DB_NAME=rehearsal.sqlite3` before running both seed and server. Settings in `.env.example` document process environment variables. Defaults work without an env file.
+Sunita (`sunita`), the demo mentor (`mentor_demo`) and the packaging supplier (`supplier`) use `demo123`. Other directory accounts receive random passwords printed on first seed. Run `python -m app.seed` again to add or update demo accounts without clearing founder data. For a deliberate reset, stop the server and run `python -m app.seed --reset`. This clears sessions, founder state, documents and introductions. To rehearse on a separate database, export `DEMO_DB_NAME=rehearsal.sqlite3` before running both seed and server. Settings in `.env.example` document process environment variables. Defaults work without an env file.
 
 ## Ananya’s first integration check
 
@@ -45,7 +47,7 @@ python -c 'import json; from app.main import app; from pathlib import Path; Path
 
 ## Phase 1 backend (Anushka)
 
-`backend/.env` supplies `GROQ_API_KEY` and `GEMINI_API_KEY` to the backend only. The server reads these keys at request time; restart is not required after changing them. Recording uploads are limited to 5 MB, require the demo acknowledgement, and are not stored. Missing or unavailable providers return a labeled fixture. Gemini receives only the exact approved synthetic Sunita sample; other typed text uses the local labeled extraction template. Confirmed fields are saved with a revision check. Existing demo SQLite databases gain the `confirmed_fields` column when the backend starts.
+`backend/.env` supplies `GROQ_API_KEY` and `GEMINI_API_KEY` to the backend only. The server reads these keys at request time; restart is not required after changing them. Recording uploads are limited to 5 MB, require the demo acknowledgement, and are not stored. Missing or unavailable transcription returns an empty, labeled result so the founder can type their words. Gemini receives explicitly acknowledged synthetic text; otherwise extraction uses a labeled local template. Confirmed fields are saved with a revision check. Existing demo SQLite databases gain the `confirmed_fields` column when the backend starts.
 
 For the phone check, sign in, record the synthetic Marathi sample, inspect and edit the transcript, confirm the proposed fields, then sign in again and verify the profile revision and values remain. If transcription or extraction displays `नमुना`, that request used a fixture. Do not enter personal identifiers or contact details.
 
@@ -61,11 +63,11 @@ The source manifest is in `knowledge/source_manifest.json`. Local E5/Chroma retr
 
 ## Phase 4 document backend
 
-The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes.
+The document routes use local Tesseract and WeasyPrint. Scans require an explicit synthetic marker and are limited to PNG/JPEG under 5 MB. Only masked, reviewed fields are stored; PDF downloads require the founder bearer token and expire when confirmed profile or document state changes. `GET /api/v1/documents/checklist` returns a business-specific checklist for the confirmed product.
 
 ## Phase 5 network backend
 
-Run `python -m app.seed` once after updating; it adds synthetic directory accounts and prints new demo passwords without rotating existing accounts. Use the existing `supplier` account as the controlled recipient. In-app requests and notifications work without phone numbers. To enable the WhatsApp handoff, place two team-controlled E.164 numbers in `backend/.env` as `DEMO_FOUNDER_E164` and `DEMO_SUPPLIER_E164`; no numbers are stored in SQLite. See `docs/phase5-mobile-handoff.md` for API shapes and consent states.
+Run `python -m app.seed` once after updating. Use `supplier` or `mentor_demo` as a controlled recipient. In-app requests and notifications work without phone numbers. To enable WhatsApp handoff, set `DEMO_FOUNDER_E164` and the recipient's `DEMO_SUPPLIER_E164` or `DEMO_MENTOR_E164` in ignored `backend/.env`; no numbers are stored in SQLite. See `docs/v2-user-flows.md` for the current API flow.
 
 Manual WhatsApp consent and two-phone steps: `docs/phase5-whatsapp-test.md`.
 

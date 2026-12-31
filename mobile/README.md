@@ -1,4 +1,6 @@
-# UdyamSaathi mobile · Phase 6
+# UdyamSaathi mobile · recovery build
+
+Current live Network endpoints are `/api/v1/network/profiles` and `/api/v1/network/requests`; the three demo login choices are founder, mentor and supplier. The older provisional contract notes below describe the pre-recovery implementation. See [the current runbook](../docs/v2-demo-runbook.md).
 
 Use Node 24 LTS and npm. From mobile run `npm ci`, then `npm start -- --lan`.
 On Android, use Expo Go compatible with SDK 58 and scan the QR on the same trusted Wi-Fi. Allow local network access. Marathi is the default. Switch to English in the header.
@@ -70,7 +72,7 @@ For a live rehearsal follow [the paired setup and PDF checks](../docs/phase4/REA
 - Run `npx tsc --noEmit && npm run lint && npm test && npx expo export --platform android`. Use Python 3.11 for the paired backend tests.
 - On a small phone at large font size, check all four tabs, keyboard dismissal, scrolling, TalkBack focus, field-specific confirmation labels, busy states and errors in both languages. Deny microphone access and verify typing still works. Typed text requires processing consent before online extraction.
 - Test cancellation, stale profiles, sign-out and reconnect. Verify one profile’s checkbox never enables another. Pending and declined requests must keep WhatsApp locked. Missing WhatsApp should show a recoverable message.
-- This checkout lacks live Network endpoints. Integration expects authenticated GET /api/v1/network/directory returning mode live and profiles with id, role (supplier or mentor), opted_in true and optional status. POST /api/v1/network/connect accepts profile_id and consent true and returns mode live and status pending, accepted or declined. Refresh after acceptance. The draft has no recipient. Live failures never simulate approval.
+- Live Network now uses the backend's `/api/v1/network/profiles`, `/api/v1/network/requests`, decision, withdraw and authorized WhatsApp endpoints. Repeat the two-account phone check after starting the private HTTPS tunnel. Fixture acceptance remains explicitly labeled as simulated.
 - Record both lengths on a paired phone after merge. Label each offline segment “Fixture · Internet limited”. Verify video playback and private data before release. Emulator footage cannot verify physical permissions, second-account acceptance or an internet-off LAN drill.
 
 [32-second Android fixture backup](demo/offline-fixture.mp4) · Silent emulator capture with a held calculator result. No live scan, recipient or message delivery.

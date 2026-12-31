@@ -12,12 +12,16 @@ export default function DeviceChecks() {
   async function check(kind: "mic" | "camera" | "pdf") {
     wait(true);
     set("");
+    let stage = "";
     try {
       if (kind === "pdf") {
+        stage = t("या फोनवर शेअर उपलब्ध नाही.", "Sharing is unavailable on this device.");
         if (!(await isAvailableAsync())) throw Error();
+        stage = t("नमुना PDF तयार झाला नाही.", "Could not create the sample PDF.");
         const { uri } = await printToFileAsync({
           html: '<!doctype html><meta charset="utf-8"><h1>उद्यमसाथी</h1><p>Sample PDF · ₹65</p>',
         });
+        stage = t("PDF शेअर करता आला नाही.", "Could not share the PDF.");
         await shareAsync(uri, { mimeType: "application/pdf" });
         set(t("नमुना PDF तयार झाला.", "Sample PDF created."));
       } else {
@@ -34,7 +38,7 @@ export default function DeviceChecks() {
         );
       }
     } catch {
-      set(t("चाचणी अयशस्वी झाली.", "Device check failed."));
+      set(stage || t("परवानगी तपासता आली नाही.", "Could not check permission."));
     } finally {
       wait(false);
     }

@@ -23,15 +23,25 @@ def seed(engine, *, reset=False):
             ('foodpack_demo', 'supplier', 'Demo Food-Pack Supplier', 'packaging', 'Pune', '411006'),
             ('labels_demo', 'supplier', 'Demo Label Supplier', 'labels', 'Pune', '411007'),
             ('mentor_food_demo', 'mentor', 'Demo Food Mentor', 'food advice', 'Pune', '411008'),
+            ('fabric_demo', 'supplier', 'Demo Fabric Supplier', 'fabric', 'Pune', '411009'),
+            ('sewing_demo', 'supplier', 'Demo Sewing Equipment', 'sewing equipment', 'Pune', '411010'),
+            ('mentor_tailor_demo', 'mentor', 'Demo Tailoring Mentor', 'tailoring', 'Nashik', '422002'),
+            ('parts_demo', 'supplier', 'Demo Repair Parts', 'electronic parts', 'Pune', '411011'),
+            ('tools_demo', 'supplier', 'Demo Repair Tools', 'repair tools', 'Pune', '411012'),
+            ('mentor_repair_demo', 'mentor', 'Demo Repair Mentor', 'mobile repair', 'Nashik', '422003'),
+            ('craft_demo', 'supplier', 'Demo Craft Materials', 'craft materials', 'Pune', '411013'),
+            ('mentor_craft_demo', 'mentor', 'Demo Craft Mentor', 'handmade gifts', 'Nashik', '422004'),
+            ('mentor_general_demo', 'mentor', 'Demo Business Mentor', 'business basics', 'Nashik', '422005'),
         )
         if reset:
             session.execute(delete(Notification))
             session.execute(delete(Introduction))
         for username, public_role, display, trade, city, pin in directory:
-            role = 'founder' if public_role == 'founder' else 'supplier'
+            role = public_role
             user = session.scalar(select(User).where(User.username == username))
-            demo_password = 'demo123' if username in ('sunita', 'supplier') else None
+            demo_password = 'demo123' if username in ('sunita', 'supplier', 'mentor_demo') else None
             if user and not reset:
+                user.role = role
                 if demo_password and not valid_password(demo_password, user.password_hash):
                     user.password_hash = hash_password(demo_password)
                     session.execute(delete(LoginSession).where(LoginSession.user_id == user.id))

@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.db import User, database
+from app.db import User, FounderProfile, database
 from app.main import create_app
 from app.schemas import IntroDecision, IntroRequest
 from app.seed import seed
@@ -12,6 +12,41 @@ from app.seed import seed
 
 def route(app, path, method):
     return next(r.endpoint for r in app.routes if r.path == path and method in r.methods)
+
+
+def test_mentor_demo_role_and_own_profile(tmp_path):
+    engine = database(tmp_path / 'mentor.sqlite3')
+    passwords = seed(engine)
+    assert passwords['mentor_demo'] == 'demo123'
+    app = create_app(engine)
+    with Session(engine) as db:
+        mentor = db.query(User).filter_by(username='mentor_demo').one()
+        assert mentor.role == 'mentor'
+        own = route(app, '/api/v1/network/me', 'GET')(SimpleNamespace(user_id=mentor.id), db)
+        assert own['role'] == 'mentor' and own['opted_in'] is True
+        assert 'phone' not in str(own)
+    engine.dispose()
+
+
+def test_directory_changes_with_confirmed_business(tmp_path):
+    engine = database(tmp_path / 'matching.sqlite3')
+    seed(engine)
+    directory = route(create_app(engine), '/api/v1/network/profiles', 'GET')
+    with Session(engine) as db:
+        founder = db.query(User).filter_by(username='sunita').one()
+        profile = db.get(FounderProfile, founder.id)
+        login = SimpleNamespace(user_id=founder.id)
+        results = []
+        for product in ('papad', 'tailoring', 'mobile repair'):
+            profile.confirmed_fields = {'product': product}
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(profile, 'confirmed_fields')
+            db.commit()
+            results.append({row['trade'] for row in directory(login, db)['profiles']})
+        assert 'packaging' in results[0]
+        assert 'fabric' in results[1] and 'packaging' not in results[1]
+        assert 'electronic parts' in results[2] and 'fabric' not in results[2]
+    engine.dispose()
 
 
 def test_intro_consent_idempotency_and_revoke(tmp_path, monkeypatch):

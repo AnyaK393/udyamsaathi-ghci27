@@ -51,6 +51,7 @@ export async function capture(
 
 export async function showPack(bytes: Uint8Array, open: boolean) {
   const file = new File(Paths.cache, "readiness-" + Date.now() + ".pdf");
+  let openedExternally = false;
   try {
     file.create();
     file.write(bytes);
@@ -60,6 +61,7 @@ export async function showPack(bytes: Uint8Array, open: boolean) {
         type: "application/pdf",
         flags: 1,
       });
+      openedExternally = true;
     } else {
       if (!(await Sharing.isAvailableAsync())) throw Error("SHARE");
       await Sharing.shareAsync(file.uri, {
@@ -68,6 +70,7 @@ export async function showPack(bytes: Uint8Array, open: boolean) {
       });
     }
   } finally {
-    if (file.exists) file.delete();
+    // shortcut: Android keeps this masked PDF in OS cache, add retention cleanup before production.
+    if (!openedExternally && file.exists) file.delete();
   }
 }

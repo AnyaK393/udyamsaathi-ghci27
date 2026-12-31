@@ -9,7 +9,7 @@ WeasyPrint,70.0,upstream BSD-3-Clause https://github.com/Kozea/WeasyPrint/blob/m
 Tesseract,5.5.6,upstream Apache-2.0 https://github.com/tesseract-ocr/tesseract,local OCR,upstream code license checked; traineddata/package rights pending
 Noto Sans,installed local font,local font package metadata not checked,PDF text,font rights review pending
 Groq Whisper,whisper-large-v3-turbo,hosted terms and account limits not captured,synthetic audio only,team account review pending
-Gemini,gemini-2.5-flash,hosted terms and account limits not captured,approved synthetic text only,team account review pending
+Gemini,gemini-3.5-flash-lite,hosted terms and account limits not captured,approved synthetic text only,team account review pending
 multilingual-e5-small,revision 614241f622f53c4eeff9890bdc4f31cfecc418b3,model card cited in master spec; exact local tokenizer absent,stored weights not active,redistribution and exact files review pending
 DFS PMMY,G1 official URL in source_manifest.json,link plus original short summary,amount-band guidance,availability unverified
 MSME PMEGP,G2 official URL in source_manifest.json,link plus original short summary,historical guidance,availability unverified

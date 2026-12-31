@@ -13,6 +13,7 @@ from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from .business import analyze
+from .network import category_for
 
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
@@ -26,6 +27,17 @@ TYPES = {'aadhaar', 'pan', 'utility', 'quotation'}
 FIELDS = {'aadhaar': {'masked_reference'}, 'pan': {'masked_reference'},
           'utility': {'masked_reference', 'coarse_location'},
           'quotation': {'masked_reference', 'supplier_name', 'amount_paise'}}
+
+
+def checklist_for(fields):
+    category = category_for(fields.get('business_type') or fields.get('product'))
+    rows = [
+        {'title': 'Udyam registration', 'why': 'Check whether voluntary MSME registration applies.', 'url': 'https://udyamregistration.gov.in/'},
+        {'title': 'Bank documents', 'why': 'Confirm the bank\'s current business and identity requirements.', 'url': 'https://www.rbi.org.in/'},
+    ]
+    if category == 'food':
+        rows.append({'title': 'FSSAI food registration', 'why': 'Check the applicable food business registration category.', 'url': 'https://foscos.fssai.gov.in/'})
+    return rows
 
 
 def parse_upload(body, content_type):
@@ -145,7 +157,8 @@ def render_pdf(profile, scans):
     created_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
     data = dict(business_name=name, price_text=price_text, finance_text=escape(finance_text),
                 document_rows=rows, pending_count=str(pending), profile_revision=str(profile.revision),
-                created_date=created_date)
+                created_date=created_date,
+                checklist_rows=''.join(f'<tr><th>{escape(item["title"])}</th><td>{escape(item["why"])}<br>{escape(item["url"])}</td></tr>' for item in checklist_for(fields)))
     template_path = Path(__file__).resolve().parents[1] / 'templates' / 'readiness_pack.html'
     if template_path.exists():
         html = Template(template_path.read_text()).substitute(data)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Platform, Text, TextInput, View } from "react-native";
+import { Alert, Linking, Platform, Text, TextInput, View } from "react-native";
 import DeviceChecks from "../../DeviceChecks";
 import { useFounder } from "../../Founder";
 import { Button, Page, Card, Feedback, green, useLabel } from "../../ui";
@@ -8,6 +8,7 @@ import type {
   Scan,
   SessionClient,
   Fields,
+  ChecklistItem,
 } from "../../services/api";
 import { display, parseField } from "../../services/facts";
 import { capture, showPack } from "../../services/documentFiles";
@@ -57,6 +58,7 @@ function Workspace({
   const kinds = Object.keys(names) as DocumentKind[];
   const [kind, select] = useState<DocumentKind>("aadhaar");
   const [rows, setRows] = useState<Scan[]>([]);
+  const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [review, setReview] = useState<Scan>();
   const [value, edit] = useState("");
   const [detail, setDetail] = useState("");
@@ -69,10 +71,9 @@ function Workspace({
   const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    client
-      .documents()
-      .then((data) => {
-        if (active) setRows(data);
+    Promise.all([client.documents(), client.checklist()])
+      .then(([data, items]) => {
+        if (active) { setRows(data); setChecklist(items); }
       })
       .catch(() => {
         if (active) setLoadFailed(true);
@@ -293,6 +294,13 @@ function Workspace({
         </Card>
       )}
       <Feedback busy={busy} error={loadFailed ? failed : error} />
+      <Card title={t("व्यवसायाची तयारी", "Business readiness checklist")}>
+        {checklist.map(item => <View key={item.title} style={{ gap: 6 }}>
+          <Text style={{ fontWeight: "700", color: green }}>{item.title}</Text>
+          <Text>{item.why}</Text>
+          <Button light title={t("अधिकृत दुवा उघडा", "Open official source")} onPress={() => Linking.openURL(item.url).catch(() => setError(t("दुवा उघडला नाही.", "Could not open source.")))} />
+        </View>)}
+      </Card>
       <Card title={t("नमुना तपासणी यादी", "Demo checklist")}>
         {kinds.map((k) => {
           const group = rows.filter((r) => r.document_type === k);
@@ -327,7 +335,7 @@ function Workspace({
           light
           disabled={busy}
           title={t("यादी पुन्हा मिळवा", "Refresh list")}
-          onPress={() => run(async () => setRows(await client.documents()))}
+          onPress={() => run(async () => { const [documents, items] = await Promise.all([client.documents(), client.checklist()]); setRows(documents); setChecklist(items); })}
         />
       </Card>
       <Card title={t("तयारी अहवाल", "Readiness pack")}>

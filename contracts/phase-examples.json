@@ -28,10 +28,11 @@
   },
   "proposed_for_mobile_review": {
     "transcription": {
-      "transcript": "मला पापड विकायचे आहेत.",
+      "transcript": "",
       "language": "mr",
       "needs_review": true,
-      "mode": "fixture"
+      "mode": "fixture",
+      "fallback_reason": "provider_error"
     },
     "extraction": {
       "mode": "live",
@@ -40,6 +41,7 @@
         "price_paise": 5000
       },
       "response_text": "कृपया सुचवलेली माहिती तपासा आणि योग्य असल्यास पुष्टी करा.",
+      "questions": [],
       "fallback_reason": null
     },
     "confirmation_request": {

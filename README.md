@@ -5,6 +5,8 @@
 
 **A vernacular, voice-first AI co-founder for India's underserved entrepreneurs.**
 
+> **Current recovery build:** The FastAPI and Expo code now share the Network contract, and founder, supplier and mentor demo roles can sign in. Financial calculations, synthetic local OCR and PDF creation are implemented. Live transcription and Gemini extraction require the configured providers; native recording, camera, PDF viewing and WhatsApp handoff still need a connected phone and a running private HTTPS tunnel. See [current limitations](docs/v2-known-limitations.md) and the [demo runbook](docs/v2-demo-runbook.md). The feature lists below describe the product direction, not a claim that every item has passed device testing.
+
 ![Status](https://img.shields.io/badge/Status-Prototype%20Development-orange)
 ![Python](https://img.shields.io/badge/Python-FastAPI-blue)
 ![React Native](https://img.shields.io/badge/React%20Native-Expo-black)
@@ -62,7 +64,7 @@ Unlike a conventional chatbot, UdyamSaathi focuses on generating actionable outc
 
 ---
 
-## Core Features
+## Product scope
 
 ### 1. Vernacular AI Co-Founder
 
@@ -354,9 +356,10 @@ GROQ_API_KEY=
 GEMINI_API_KEY=
 DEMO_FOUNDER_E164=
 DEMO_SUPPLIER_E164=
+DEMO_MENTOR_E164=
 ```
 
-Seed the synthetic demo database (`sunita` and `supplier` use `demo123`):
+Seed the synthetic demo database (`sunita`, `mentor_demo` and `supplier` use `demo123`):
 
 ```bash
 python -m app.seed
@@ -390,7 +393,9 @@ npm install
 EXPO_PUBLIC_API_URL=https://<your-private-https-backend> npx expo start
 ```
 
-Omit `EXPO_PUBLIC_API_URL` to run the offline fixture preview. For physical-device live testing, use a private HTTPS tunnel/endpoint to the running FastAPI server (the mobile client enforces HTTPS). Run mobile API tests with `npm test`.
+Omit `EXPO_PUBLIC_API_URL` to run the offline fixture preview. For physical-device live testing, start FastAPI and a private HTTPS ngrok tunnel, set `EXPO_PUBLIC_API_URL` to that tunnel's origin, restart Expo, and confirm `<origin>/health` returns `ready` before signing in. A saved ngrok origin may return 404 after the tunnel restarts. The mobile client enforces HTTPS. Run mobile checks with `npm test`, `npx tsc --noEmit`, `npm run lint` and `npx expo export --platform android`.
+
+Recovery documents: [audit](docs/v2-recovery-audit.md) · [implementation](docs/v2-implementation-plan.md) · [design](docs/v2-design-system.md) · [flows](docs/v2-user-flows.md) · [AI](docs/v2-ai-architecture.md) · [demo](docs/v2-demo-runbook.md).
 
 Never commit `.env` files, phone numbers, demo passwords, or API credentials to GitHub.
 

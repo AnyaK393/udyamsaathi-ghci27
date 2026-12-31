@@ -71,6 +71,15 @@ def test_document_routes_enforce_owner_without_exposing_scan(tmp_path):
     engine.dispose()
 
 
+def test_business_checklist_changes_with_product():
+    from app.documents import checklist_for
+    food = checklist_for({'product': 'papad'})
+    tailoring = checklist_for({'product': 'tailoring'})
+    assert any(item['title'].startswith('FSSAI') for item in food)
+    assert not any(item['title'].startswith('FSSAI') for item in tailoring)
+    assert all(item['url'].startswith('https://') for item in food + tailoring)
+
+
 def test_old_pack_is_rejected_after_profile_edit(tmp_path):
     from sqlalchemy.orm import Session
     from app.db import FounderProfile, User, database

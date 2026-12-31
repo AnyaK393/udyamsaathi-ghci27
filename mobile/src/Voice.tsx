@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useContext } from "react";
 import { Text, TextInput, View } from "react-native";
 import * as Speech from "expo-speech";
 import { File, Paths } from "expo-file-system";
-import { Button, Card, Feedback, useLabel } from "./ui";
+import { Button, Card, Feedback, Language, useLabel } from "./ui";
 import { Recorder } from "./Recorder";
 import {
   type SessionClient,
@@ -50,13 +50,16 @@ export function Voice({
   save: (p: Profile) => void;
 }) {
   const t = useLabel();
-  const lang = t("mr", "en");
+  const lang = useContext(Language).code;
   const [text, edit] = useState("");
   const [textConsent, allowText] = useState(false);
   const [consent, allow] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [reply, respond] = useState("");
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [answer, setAnswer] = useState("");
+  const [slow, setSlow] = useState(false);
   const [draft, set] = useState<Record<string, string>>({});
   const [confirmed, approve] = useState<Fields>({});
   const [saved, done] = useState(false);
@@ -69,6 +72,7 @@ export function Voice({
   function change(value: string) {
     edit(value);
     respond("");
+    setQuestions([]);
     approve({});
     fail("");
     done(false);
@@ -82,7 +86,9 @@ export function Voice({
       return true;
     } catch (e) {
       fail(
-        e instanceof Error && e.message === "STALE"
+        e instanceof Error && e.message === "TRANSCRIPTION_UNAVAILABLE"
+          ? t("लिप्यंतरण उपलब्ध नाही. तुमची कल्पना खाली लिहा.", "Transcription unavailable. Type your idea below.", "लिप्यंतरण उपलब्ध नहीं है। अपना विचार नीचे लिखें।")
+          : e instanceof Error && e.message === "STALE"
           ? t(
               "प्रोफाइल बदलले. पुन्हा लॉगिन करा.",
               "Profile changed. Sign in again.",
@@ -97,9 +103,9 @@ export function Voice({
       wait(false);
     }
   }
-  async function review() {
+  async function review(source = text) {
     const result = client
-      ? await client.extract(text.trim(), profile.profile_revision)
+      ? await client.extract(source.trim(), profile.profile_revision, lang)
       : {
           proposed_patch:
             text.trim() === sample
@@ -121,6 +127,7 @@ export function Voice({
     );
     approve({});
     respond(result.response_text);
+    setQuestions("questions" in result && Array.isArray(result.questions) ? result.questions : []);
     done(false);
   }
   async function submit() {
@@ -134,20 +141,20 @@ export function Voice({
     if (!client) storeFixture(next);
     save(next);
     change("");
+    setAnswer("");
     done(true);
   }
   async function replay() {
     try {
-      const voice = (await Speech.getAvailableVoicesAsync()).find(
-        (v) =>
-          v.language.toLowerCase().startsWith(lang) &&
-          v.identifier === process.env.EXPO_PUBLIC_VERIFIED_VOICE_ID,
-      );
+      const voices = await Speech.getAvailableVoicesAsync();
+      const voice = voices.find(v => v.identifier === process.env.EXPO_PUBLIC_VERIFIED_VOICE_ID && v.language.toLowerCase().startsWith(lang))
+        ?? voices.find(v => v.language.toLowerCase().startsWith(lang));
       if (!voice) throw Error();
       await Speech.stop();
       Speech.speak(reply, {
         voice: voice.identifier,
         language: voice.language,
+        rate: slow ? 0.75 : 1,
         onError: () => fail(t("आवाज उपलब्ध नाही.", "Speech unavailable.")),
       });
     } catch {
@@ -246,7 +253,18 @@ export function Voice({
       {!!reply && (
         <Card title={t("प्रस्तावित माहिती", "Proposed facts")}>
           <Text>{reply}</Text>
+          {questions.map((question, i) => <Text key={i}>{i + 1}. {question}</Text>)}
+          {!!questions.length && <>
+            <TextInput multiline accessibilityLabel={t("अधिक माहिती", "Answer a follow-up question")} placeholder={t("उत्तर लिहा", "Type your answer")} value={answer} onChangeText={setAnswer} style={[input, { minHeight: 70 }]} />
+            <Button light disabled={busy || !answer.trim()} title={t("उत्तर जोडा आणि पुन्हा तपासा", "Add answer and review again")} onPress={() => {
+              const combined = text.trim() + " " + answer.trim();
+              edit(combined); setAnswer("");
+              void run(() => review(combined));
+            }} />
+          </>}
           <Button light title={t("ऐकून घ्या", "Listen")} onPress={replay} />
+          <Button light title={t("आवाज थांबवा", "Stop speech")} onPress={() => { void Speech.stop(); }} />
+          <Button light title={slow ? t("सामान्य वेग", "Normal speed") : t("हळू आवाज", "Slower speech")} onPress={() => setSlow(!slow)} />
           {keys.map((k, i) => {
             const value = parseField(k, draft[k]);
             const accepted = confirmed[k] !== undefined;
@@ -289,7 +307,7 @@ export function Voice({
             );
           })}
           <Button
-            disabled={busy || !keys.every((k) => confirmed[k] !== undefined)}
+            disabled={busy || !Object.keys(confirmed).length}
             title={t("प्रोफाइल जतन करा", "Save profile")}
             onPress={() => run(submit)}
           />

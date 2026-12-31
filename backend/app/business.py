@@ -4,11 +4,6 @@ from fastapi import HTTPException
 
 COSTS = ('materials_paise', 'packaging_paise', 'labor_paise', 'other_variable_paise')
 NUMERIC = (*COSTS, 'price_paise', 'expected_units', 'fixed_cost_paise')
-TASKS = (
-    ('batch', 'परवानगी घेऊन थोडे नमुने बनवा', 'प्रत्यक्ष खर्च तपासा', 'आज'),
-    ('quotes', 'पॅकिंगचे दोन दर मिळवा', 'सुरक्षित पर्यायांची तुलना करा', '२ दिवसांत'),
-    ('demand', 'पाच ग्राहकांना किंमत विचारा', 'मागणी आणि किंमत तपासा', 'या आठवड्यात'),
-)
 
 
 def inputs(confirmed, scenario):
@@ -56,13 +51,24 @@ def analyze(confirmed, scenario, revision):
 
 
 def task_list(confirmed, statuses):
-    if not confirmed.get('product'):
+    product = confirmed.get('product') or confirmed.get('business_type')
+    if not product:
         return []
     if any(confirmed.get(k) is None for k in COSTS):
         return [{'id': 'costs', 'title': 'प्रति पाकीट खर्च नोंदवा', 'why': 'व्यवसायाचा अंदाज तयार करा',
                  'timeframe': 'या आठवड्यात', 'status': statuses.get('costs', 'pending')}]
+    lower = product.lower()
+    if any(word in lower for word in ('tailor', 'शिवण', 'सिलाई')):
+        sample, quotes = 'एक नमुना शिवून वेळ आणि खर्च मोजा', 'कापडाचे दोन छोटे दर मिळवा'
+    elif any(word in lower for word in ('repair', 'दुरुस्त', 'मरम्मत')):
+        sample, quotes = 'एक नमुना दुरुस्तीचा वेळ आणि खर्च मोजा', 'सुट्या भागांचे दोन दर मिळवा'
+    else:
+        sample, quotes = f'{product}चा छोटा नमुना बनवून खर्च मोजा', 'लागणाऱ्या साहित्याचे दोन दर मिळवा'
+    tasks = (('batch', sample, 'प्रत्यक्ष खर्च तपासा', 'आज'),
+             ('quotes', quotes, 'सुरक्षित पर्यायांची तुलना करा', '२ दिवसांत'),
+             ('demand', f'{product}साठी पाच ग्राहकांना किंमत विचारा', 'मागणी आणि किंमत तपासा', 'या आठवड्यात'))
     return [{'id': task_id, 'title': title, 'why': why, 'timeframe': timeframe,
-             'status': statuses.get(task_id, 'pending')} for task_id, title, why, timeframe in TASKS]
+             'status': statuses.get(task_id, 'pending')} for task_id, title, why, timeframe in tasks]
 
 
 def explain(result):
@@ -78,7 +84,7 @@ def explain(result):
     if not api_key:
         return text
     try:
-        response = httpx.post('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        response = httpx.post('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
                               headers={'x-goog-api-key': api_key},
                               json={'contents': [{'parts': [{'text': f"Explain in simple Marathi, without adding numbers or claims: unit contribution {contribution} paise, monthly contribution {result['monthly_contribution_paise']} paise, break-even units {result['break_even_units']}. Demand unverified."}]}],
                                     'generationConfig': {'maxOutputTokens': 128}}, timeout=10)

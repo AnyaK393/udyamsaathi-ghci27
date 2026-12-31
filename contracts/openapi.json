@@ -688,6 +688,27 @@
         ]
       }
     },
+    "/api/v1/documents/checklist": {
+      "get": {
+        "summary": "Document Checklist",
+        "operationId": "document_checklist_api_v1_documents_checklist_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/documents/{scan_id}/confirm": {
       "post": {
         "summary": "Confirm Document",
@@ -862,6 +883,25 @@
       }
     },
     "/api/v1/network/me": {
+      "get": {
+        "summary": "My Network Profile",
+        "operationId": "my_network_profile_api_v1_network_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "patch": {
         "summary": "Network Opt In",
         "operationId": "network_opt_in_api_v1_network_me_patch",
@@ -1284,6 +1324,21 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Profile Revision"
+          },
+          "synthetic_acknowledged": {
+            "type": "boolean",
+            "title": "Synthetic Acknowledged",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "mr",
+              "hi",
+              "en"
+            ],
+            "title": "Language",
+            "default": "mr"
           }
         },
         "additionalProperties": false,
@@ -1321,6 +1376,14 @@
           "response_text": {
             "type": "string",
             "title": "Response Text"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Questions",
+            "default": []
           },
           "fallback_reason": {
             "anyOf": [
@@ -1592,6 +1655,7 @@
             "type": "string",
             "enum": [
               "founder",
+              "mentor",
               "supplier"
             ],
             "title": "Role"

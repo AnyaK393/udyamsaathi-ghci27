@@ -2,7 +2,23 @@ import type { PilotInput, PilotResult, Scheme } from "./capital";
 export type NetworkProfile = {
   id: string;
   role: "supplier" | "mentor";
+  display_name?: string;
+  trade?: string;
+  city?: string;
+  language?: string;
+  opted_in?: boolean;
+  can_handoff?: boolean;
+  intro_id?: string;
+  match_reason?: string;
   status?: "pending" | "accepted" | "declined";
+};
+export type Introduction = {
+  intro_id: string;
+  recipient_id: string;
+  sender_id: string;
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "REVOKED" | "EXPIRED";
+  can_handoff: boolean;
+  other_profile?: NetworkProfile;
 };
 
 export const demoDirectory: NetworkProfile[] = [
@@ -17,9 +33,9 @@ export function directoryProfiles(data: { mode: string; profiles: unknown[] }) {
   const seen = new Set<string>();
   for (const item of data.profiles) {
     if (!item || typeof item !== "object") continue;
-    const { id, role, opted_in, status } = item as Record<string, unknown>;
+    const { id, role, opted_in, status, display_name, trade, city, language, match_reason } = item as Record<string, unknown>;
     if (
-      opted_in !== true ||
+      (opted_in !== undefined && opted_in !== true) ||
       typeof id !== "string" ||
       !/^[a-zA-Z0-9_-]{1,80}$/.test(id) ||
       seen.has(id) ||
@@ -27,11 +43,25 @@ export function directoryProfiles(data: { mode: string; profiles: unknown[] }) {
     )
       continue;
     seen.add(id);
-    if (status === "pending" || status === "accepted" || status === "declined")
-      profiles.push({ id, role, status });
-    else profiles.push({ id, role });
+    const profile: NetworkProfile = { id, role };
+    if (typeof display_name === "string") profile.display_name = display_name;
+    if (typeof trade === "string") profile.trade = trade;
+    if (typeof city === "string") profile.city = city;
+    if (typeof language === "string") profile.language = language;
+    if (typeof match_reason === "string") profile.match_reason = match_reason;
+    if (status === "pending" || status === "accepted" || status === "declined") profile.status = status;
+    profiles.push(profile);
   }
   return profiles;
+}
+
+export function withRequestStatus(profiles: NetworkProfile[], requests: Introduction[]) {
+  const active = requests.filter(row => row.status === "PENDING" || row.status === "ACCEPTED");
+  const visible = [...profiles, ...active.filter(row => row.other_profile && !profiles.some(person => person.id === row.recipient_id)).map(row => row.other_profile!)];
+  return visible.map(person => {
+    const intro = active.find(row => row.recipient_id === person.id);
+    return intro ? { ...person, intro_id: intro.intro_id, can_handoff: intro.can_handoff, status: intro.status === "ACCEPTED" ? "accepted" as const : "pending" as const } : person;
+  });
 }
 
 export function whatsappDraft(
@@ -51,6 +81,7 @@ export type Scan = {
   confirmation_state: "proposed" | "confirmed";
   fields: Fields;
 };
+export type ChecklistItem = { title: string; why: string; url: string };
 export type Profile = {
   fixture_tasks?: string[];
   founder_id: string;
@@ -77,7 +108,7 @@ export const fixture: Profile = {
   mode: "fixture",
 };
 
-export async function signIn(base: string, password: string) {
+export async function signIn(base: string, password: string, username = "sunita") {
   const url = new URL(base);
   if (
     url.protocol !== "https:" ||
@@ -128,13 +159,13 @@ export async function signIn(base: string, password: string) {
   const session = await request<Session>("/api/v1/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "sunita", password }),
+    body: JSON.stringify({ username, password }),
   });
   if (
     !session.access_token ||
     session.token_type !== "bearer" ||
     session.mode !== "live" ||
-    session.role !== "founder"
+    !["founder", "mentor", "supplier"].includes(session.role)
   )
     throw Error("SESSION");
   const headers = { Authorization: "Bearer " + session.access_token };
@@ -158,36 +189,68 @@ export async function signIn(base: string, password: string) {
     return result;
   }
   try {
-    const profile = validate(
+    const profile = session.role === "founder" ? validate(
       await request<Profile>("/api/v1/founder", { headers }),
-    );
+    ) : null;
     return {
       profile,
+      username,
+      role: session.role as "founder" | "mentor" | "supplier",
       logout,
       async directory() {
         return directoryProfiles(
           await request<{ mode: string; profiles: unknown[] }>(
-            "/api/v1/network/directory",
+            "/api/v1/network/profiles",
             { headers },
           ),
         );
       },
-      async requestIntroduction(id: string, consent: boolean) {
+      async requestIntroduction(id: string, consent: boolean, role: "mentor" | "supplier" = "supplier") {
         if (consent !== true || !/^[a-zA-Z0-9_-]{1,80}$/.test(id))
           throw Error("CONSENT");
-        const result = await post<{
-          mode: string;
-          status: string;
-          profile_id?: string;
-        }>("network/connect", { profile_id: id, consent: true });
-        if (
-          (result.profile_id !== undefined && result.profile_id !== id) ||
-          (result.status !== "pending" &&
-            result.status !== "accepted" &&
-            result.status !== "declined")
-        )
+        const result = await post<Introduction & { mode: string }>("network/requests", {
+          recipient_id: id,
+          purpose: role === "mentor" ? "mentor_guidance" : "supply_inquiry",
+          consent_to_share_contact_on_accept: true,
+        });
+        if (result.recipient_id !== id || !result.intro_id || !["PENDING", "ACCEPTED"].includes(result.status))
           throw Error("INTRODUCTION");
-        return result.status;
+        return result;
+      },
+      async requests() {
+        const result = await request<{ mode: string; requests: Introduction[] }>("/api/v1/network/requests", { headers });
+        if (result.mode !== "live" || !Array.isArray(result.requests)) throw Error("REQUESTS");
+        return result.requests;
+      },
+      async notifications() {
+        const result = await request<{ mode: string; notifications: { id: string; intro_id: string; event: string }[] }>("/api/v1/notifications", { headers });
+        if (result.mode !== "live" || !Array.isArray(result.notifications)) throw Error("NOTIFICATIONS");
+        return result.notifications;
+      },
+      async myNetworkProfile() {
+        const result = await request<NetworkProfile & { mode: string; opted_in: boolean }>("/api/v1/network/me", { headers });
+        if (result.mode !== "live" || typeof result.opted_in !== "boolean") throw Error("PROFILE");
+        return result;
+      },
+      decide(id: string, decision: "ACCEPTED" | "DECLINED", consent: boolean) {
+        if (decision === "ACCEPTED" && !consent) throw Error("CONSENT");
+        return post<Introduction & { mode: string }>("network/requests/" + encodeURIComponent(id) + "/decision", {
+          decision, consent_to_exchange_contact: consent,
+        });
+      },
+      withdraw(id: string) {
+        return post<Introduction & { mode: string }>("network/requests/" + encodeURIComponent(id) + "/withdraw", {});
+      },
+      async handoff(id: string) {
+        const result = await request<{ mode: string; url: string }>("/api/v1/network/requests/" + encodeURIComponent(id) + "/whatsapp", { headers });
+        if (result.mode !== "live" || !/^https:\/\/wa\.me\/[1-9]\d{7,14}\?text=/.test(result.url)) throw Error("HANDOFF");
+        return result.url;
+      },
+      async setOptIn(opted_in: boolean) {
+        const result = await request<{ mode: string; opted_in: boolean }>("/api/v1/network/me", {
+          method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ opted_in }),
+        });
+        if (result.mode !== "live" || result.opted_in !== opted_in) throw Error("OPT_IN");
       },
       async documents() {
         const data = await request<{ mode: string; documents: Scan[] }>(
@@ -197,6 +260,11 @@ export async function signIn(base: string, password: string) {
         if (data.mode !== "live" || !Array.isArray(data.documents))
           throw Error("MODE");
         return data.documents;
+      },
+      async checklist() {
+        const data = await request<{ mode: string; items: ChecklistItem[] }>("/api/v1/documents/checklist", { headers });
+        if (data.mode !== "live" || !Array.isArray(data.items)) throw Error("CHECKLIST");
+        return data.items;
       },
       async scan(kind: DocumentKind, image: Blob) {
         const form = new FormData();
@@ -298,18 +366,18 @@ export async function signIn(base: string, password: string) {
           form,
           true,
         );
+        if (result.mode !== "live") throw Error("TRANSCRIPTION_UNAVAILABLE");
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
-        return result.mode === "fixture"
-          ? "नमुना · " + result.transcript
-          : result.transcript;
+        return result.transcript;
       },
-      async extract(text: string, profile_revision: number) {
+      async extract(text: string, profile_revision: number, language: "mr" | "hi" | "en" = "mr") {
         const result = await post<{
           mode: string;
           proposed_patch: Fields;
           response_text: string;
-        }>("conversation/extract", { text, profile_revision }, true);
+          questions?: string[];
+        }>("conversation/extract", { text, profile_revision, language, synthetic_acknowledged: true }, true);
         const patch = result.proposed_patch;
         if (
           !patch ||
@@ -322,6 +390,7 @@ export async function signIn(base: string, password: string) {
         return result;
       },
       async confirm(fields: Fields, expected_revision: number) {
+        if (!profile) throw Error("FORBIDDEN");
         const next = validate(
           await post<Profile>("founder/confirm", { fields, expected_revision }),
         );
@@ -346,6 +415,7 @@ export type Fields = Record<string, string | number>;
 export async function checkFounder(base: string, password: string) {
   const client = await signIn(base, password);
   await client.logout();
+  if (!client.profile) throw Error("PROFILE");
   return client.profile;
 }
 function validate(p: Profile) {

@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update, inspect, text, or_
+from sqlalchemy import select, update, delete, inspect, text, or_
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -38,8 +38,8 @@ from .security import token_hash, valid_password
 from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
-from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, parse_upload as parse_image_upload, render_pdf, scan_image, signature
-from .network import CONSENT_VERSION, allowed_match, handoff_url, phone_for, public_intro, visible_profile
+from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
+from .network import CONSENT_VERSION, allowed_match, relevant_match, handoff_url, phone_for, public_intro, visible_profile
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -151,6 +151,7 @@ def create_app(engine):
         if profile.revision != body.expected_revision:
             raise HTTPException(409)
         current = dict(profile.confirmed_fields or {})
+        changed = any(current.get(name) != value for name, value in fields.items())
         current.update(fields)
         founder_id = login.user_id
         next_revision = body.expected_revision + 1
@@ -158,6 +159,8 @@ def create_app(engine):
         if result.rowcount != 1:
             db.rollback()
             raise HTTPException(409)
+        if changed:
+            db.execute(delete(FounderTask).where(FounderTask.founder_id == founder_id))
         db.commit()
         return FounderInfo(founder_id=founder_id, profile_revision=next_revision, confirmed_fields=current)
 
@@ -169,7 +172,7 @@ def create_app(engine):
             raise HTTPException(403)
         if profile.revision != body.profile_revision:
             raise HTTPException(409)
-        return extract(body.text)
+        return extract(body.text, body.synthetic_acknowledged, body.language)
 
     @app.post("/api/v1/voice/transcribe", response_model=Transcription,
               responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 503)})
@@ -281,6 +284,13 @@ def create_app(engine):
                 "confirmation_state": row.status, "masked_reference": (row.confirmed_fields if row.status == 'confirmed' else row.proposed_fields).get('masked_reference'),
                 "fields": row.confirmed_fields if row.status == 'confirmed' else row.proposed_fields} for row in rows]}
 
+    @app.get("/api/v1/documents/checklist")
+    def document_checklist(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        return {"mode": "live", "items": checklist_for(profile.confirmed_fields or {})}
+
     @app.post("/api/v1/documents/{scan_id}/confirm")
     def confirm_document(scan_id: str, body: DocumentConfirm, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         scan = db.get(DocumentScan, scan_id)
@@ -353,8 +363,18 @@ def create_app(engine):
         founder = db.get(NetworkProfile, login.user_id)
         if founder is None or founder.role != 'founder':
             raise HTTPException(403)
+        profile = db.get(FounderProfile, login.user_id)
+        facts = (profile.confirmed_fields or {}) if profile else {}
+        idea = facts.get('business_type') or facts.get('product')
         rows = db.scalars(select(NetworkProfile)).all()
-        return {"mode": "live", "profiles": [visible_profile(row) for row in rows if allowed_match(founder, row)]}
+        return {"mode": "live", "profiles": [{**visible_profile(row), "match_reason": "Relevant expertise" if row.role == 'mentor' else "Relevant product in your city"} for row in rows if relevant_match(founder, row, idea)]}
+
+    @app.get("/api/v1/network/me")
+    def my_network_profile(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(NetworkProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(404)
+        return {"mode": "live", **visible_profile(profile), "opted_in": profile.opted_in}
 
     @app.patch("/api/v1/network/me")
     def network_opt_in(body: NetworkOptIn, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
@@ -381,7 +401,10 @@ def create_app(engine):
         sender = db.get(NetworkProfile, login.user_id)
         target_id = str(body.recipient_id)
         target = db.get(NetworkProfile, target_id)
-        if sender is None or sender.role != 'founder' or not sender.opted_in or not target or not allowed_match(sender, target):
+        profile = db.get(FounderProfile, login.user_id) if sender and sender.role == 'founder' else None
+        facts = (profile.confirmed_fields or {}) if profile else {}
+        idea = facts.get('business_type') or facts.get('product')
+        if sender is None or sender.role != 'founder' or not sender.opted_in or not target or not relevant_match(sender, target, idea):
             raise HTTPException(403)
         existing = db.scalar(select(Introduction).where(Introduction.sender_id == login.user_id,
                             Introduction.recipient_id == target_id, Introduction.status == 'PENDING'))

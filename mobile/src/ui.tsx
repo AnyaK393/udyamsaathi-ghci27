@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,18 +9,20 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export const Language = createContext({ en: false, toggle: () => {} });
+export type LanguageCode = "mr" | "hi" | "en";
+export const Language = createContext({ code: "mr" as LanguageCode, setCode: (_code: LanguageCode) => {} });
 export function useLabel() {
-  const { en } = useContext(Language);
-  return (mr: string, english: string) => (en ? english : mr);
+  const { code } = useContext(Language);
+  return useCallback((mr: string, english: string, hindi?: string) => code === "hi" ? hindi ?? english : code === "en" ? english : mr, [code]);
 }
-export const green = "#075648";
+export const colors = { background: "#FAF6ED", surface: "#FFFCF6", secondary: "#EFE3CF", primary: "#914C3B", heading: "#713D32", text: "#352B25", muted: "#756354", border: "#E2D3BE", error: "#A33232" };
+export const green = colors.primary;
 export function Page({ children }: { children: ReactNode }) {
-  const { en, toggle } = useContext(Language);
+  const { code, setCode } = useContext(Language);
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
-      style={{ flex: 1, backgroundColor: "#f7f5ee" }}
+      style={{ flex: 1, backgroundColor: colors.background }}
     >
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -38,7 +40,9 @@ export function Page({ children }: { children: ReactNode }) {
           <Text style={{ fontSize: 21, fontWeight: "800", color: green }}>
             UdyamSaathi
           </Text>
-          <Button light title={en ? "मराठी" : "English"} onPress={toggle} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {([['mr','मराठी'],['hi','हिन्दी'],['en','English']] as const).map(([language, label]) => <Button key={language} light={code !== language} title={label} onPress={() => setCode(language)} />)}
+          </View>
         </View>
         {children}
       </ScrollView>
@@ -66,7 +70,7 @@ export function Button({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        backgroundColor: light ? "#dcece4" : green,
+        backgroundColor: light ? colors.secondary : green,
         opacity: disabled || pressed ? 0.55 : 1,
         minWidth: 50,
         minHeight: 50,
@@ -98,7 +102,9 @@ export function Card({
   return (
     <View
       style={{
-        backgroundColor: "white",
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
         padding: 18,
         gap: 14,
         borderRadius: 20,
@@ -132,7 +138,7 @@ export function Feedback({ busy, error }: { busy: boolean; error: string }) {
     <Text
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      style={{ color: "#972e20", fontSize: 16 }}
+      style={{ color: colors.error, fontSize: 16 }}
     >
       {error}
     </Text>

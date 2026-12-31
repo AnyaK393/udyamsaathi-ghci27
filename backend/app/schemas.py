@@ -14,7 +14,7 @@ class Login(BaseModel):
 class SessionInfo(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
-    role: Literal["founder", "supplier"]
+    role: Literal["founder", "mentor", "supplier"]
     expires_at: datetime
     mode: Literal["live"] = "live"
 
@@ -36,12 +36,15 @@ class ExtractText(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=4000)
     profile_revision: int = Field(ge=0)
+    synthetic_acknowledged: bool = False
+    language: Literal["mr", "hi", "en"] = "mr"
 
 
 class Extraction(BaseModel):
     mode: Literal["live", "fixture"]
     proposed_patch: dict[str, str | int]
     response_text: str
+    questions: list[str] = []
     fallback_reason: str | None = None
 
 
