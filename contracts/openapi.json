@@ -960,6 +960,53 @@
           }
         ]
       },
+      "put": {
+        "summary": "Save Listing",
+        "operationId": "save_listing_api_v1_network_me_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MentorEdit"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SupplierEdit"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "patch": {
         "summary": "Network Opt In",
         "operationId": "network_opt_in_api_v1_network_me_patch",
@@ -1150,6 +1197,26 @@
             "schema": {
               "type": "string",
               "title": "Intro Id"
+            }
+          },
+          {
+            "name": "expected_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "ACCEPTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Status"
             }
           }
         ],
@@ -1582,6 +1649,18 @@
             "type": "boolean",
             "const": true,
             "title": "Consent To Share Contact On Accept"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
           }
         },
         "additionalProperties": false,
@@ -1617,6 +1696,141 @@
           "password"
         ],
         "title": "Login"
+      },
+      "MentorEdit": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Display Name"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "City"
+          },
+          "trade": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Trade"
+          },
+          "languages": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mr",
+                "hi",
+                "en",
+                "gu",
+                "kn"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Languages"
+          },
+          "specialty": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "mr",
+                "en",
+                "hi"
+              ]
+            },
+            "type": "object",
+            "maxProperties": 3,
+            "minProperties": 1,
+            "title": "Specialty"
+          },
+          "role": {
+            "type": "string",
+            "const": "mentor",
+            "title": "Role"
+          },
+          "industries": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "food",
+                "packaging",
+                "clothing",
+                "farm",
+                "beauty",
+                "services",
+                "retail",
+                "craft",
+                "logistics",
+                "business"
+              ]
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Industries"
+          },
+          "background": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "mr",
+                "en",
+                "hi"
+              ]
+            },
+            "type": "object",
+            "maxProperties": 3,
+            "minProperties": 1,
+            "title": "Background"
+          },
+          "years": {
+            "type": "integer",
+            "maximum": 80.0,
+            "minimum": 0.0,
+            "title": "Years"
+          },
+          "guidance": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "whatsapp"
+            ],
+            "title": "Guidance"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "weekdays",
+              "weekends",
+              "evenings"
+            ],
+            "title": "Availability"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "city",
+          "trade",
+          "languages",
+          "specialty",
+          "role",
+          "industries",
+          "background",
+          "years",
+          "guidance",
+          "availability"
+        ],
+        "title": "MentorEdit"
       },
       "NetworkOptIn": {
         "properties": {
@@ -1812,6 +2026,141 @@
           "language"
         ],
         "title": "Signup"
+      },
+      "SupplierEdit": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Display Name"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "City"
+          },
+          "trade": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Trade"
+          },
+          "languages": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "mr",
+                "hi",
+                "en",
+                "gu",
+                "kn"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Languages"
+          },
+          "specialty": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "mr",
+                "en",
+                "hi"
+              ]
+            },
+            "type": "object",
+            "maxProperties": 3,
+            "minProperties": 1,
+            "title": "Specialty"
+          },
+          "role": {
+            "type": "string",
+            "const": "supplier",
+            "title": "Role"
+          },
+          "industry": {
+            "type": "string",
+            "enum": [
+              "food",
+              "packaging",
+              "clothing",
+              "farm",
+              "beauty",
+              "services",
+              "retail",
+              "craft",
+              "logistics",
+              "business"
+            ],
+            "title": "Industry"
+          },
+          "price": {
+            "type": "number",
+            "maximum": 10000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Price"
+          },
+          "minimum": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Minimum"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "piece",
+              "kg",
+              "litre",
+              "parcel",
+              "metre",
+              "set",
+              "session"
+            ],
+            "title": "Unit"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "delivery",
+              "pickup",
+              "both",
+              "remote"
+            ],
+            "title": "Delivery"
+          },
+          "small_order": {
+            "type": "boolean",
+            "enum": [
+              true,
+              false
+            ],
+            "title": "Small Order"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "city",
+          "trade",
+          "languages",
+          "specialty",
+          "role",
+          "industry",
+          "price",
+          "minimum",
+          "unit",
+          "delivery",
+          "small_order"
+        ],
+        "title": "SupplierEdit"
       },
       "TaskUpdate": {
         "properties": {

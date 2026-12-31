@@ -127,3 +127,39 @@ test("supplier can review, accept and fetch only the authorized handoff", async 
   assert.deepEqual(JSON.parse(calls[4][1].body), { decision: "ACCEPTED", consent_to_exchange_contact: true });
   assert.equal(calls[5][1].headers.Authorization, "Bearer supplier-token");
 });
+
+import {filterDirectory,term,values} from "../src/services/network.ts";
+
+test("NET-01 discovery searches all languages and combines mentor filters",()=>{
+ const mentor={id:"m",role:"mentor",display_name:"Ira Desai",city:"Nashik",details:{
+  industry:"clothing",specialty:{en:"Tailoring",hi:"सिलाई",mr:"शिवणकाम"},languages:["hi","mr"],
+  guidance:"voice",availability:"weekdays",years:6}};
+ const rows=directoryProfiles({mode:"live",profiles:[mentor]});
+ for(const query of ["IRA","शिवणकाम नाशिक","सिलाई नासिक","clothing","कपड़े","tailoring"]){
+   assert.equal(filterDirectory(rows,"mentor",query,{language:"hi",industry:"clothing",city:"Nashik",expertise:"Tailoring"}).length,1);
+ }
+ assert.equal(filterDirectory(rows,"mentor","",{language:"en"}).length,0);
+ assert.equal(filterDirectory(rows,"mentor","absent",{}).length,0);
+ assert.deepEqual(values(rows[0],"language"),["hi","mr"]);
+ assert.equal(term("clothing","mr"),"कपडे");
+});
+
+test("NET-01 supplier filters preserve quote and minimum and handle incomplete profiles",()=>{
+ const supplier={id:"s",role:"supplier",city:"Pune",details:{industry:"packaging",specialty:{en:"Jars",hi:"जार",mr:"बरण्या"},languages:["en"],price:18,minimum:12,unit:"piece",delivery:"both",small_order:true}};
+ const rows=directoryProfiles({mode:"live",profiles:[supplier,{id:"m",role:"mentor"},{id:"b",role:"supplier",details:{...supplier.details,small_order:false}}]});
+ assert.deepEqual(filterDirectory(rows,"supplier","जार",{industry:"packaging",city:"Pune",small:true}),[supplier]);
+ assert.equal(filterDirectory(rows,"all","",{}).length,3);
+ assert.equal(filterDirectory(rows,"connections","",{}).length,0);
+ assert.throws(()=>directoryProfiles({mode:"live",profiles:[{...supplier,details:{}}]}),/DIRECTORY/);
+});
+
+test("NET-01 full directory keeps request eligibility separate and fails closed on expiry",async t=>{
+ const responses=[{status:"ready",synthetic_only:true},{mode:"live",role:"founder",token_type:"bearer",access_token:"demo"},{...fixture,mode:"live"},
+ {mode:"live",directory:[{id:"m",role:"mentor",demo:true},{id:"s",role:"supplier"}],profiles:[{id:"m",role:"mentor"}],introductions_enabled:false}];
+ t.mock.method(globalThis,"fetch",async()=>responses.length?Response.json(responses.shift()):Response.json({error:{code:"UNAUTHENTICATED"}},{status:401}));
+ const client=await signIn("https://demo.invalid","demo");
+ const result=await client.browseNetwork();
+ assert.equal(result.enabled,false);
+ assert.deepEqual(result.profiles.map(p=>p.matched),[true,false]);
+ await assert.rejects(client.browseNetwork(),/UNAUTHENTICATED/);
+});
