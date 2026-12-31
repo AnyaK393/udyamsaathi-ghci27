@@ -5,6 +5,23 @@ import secrets
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from .db import (
+    Base,
+    ConversationTurn,
+    DocumentPack,
+    DocumentScan,
+    FounderMemoryField,
+    FounderProfile,
+    FounderRoadmap,
+    FounderTask,
+    Introduction,
+    LoginSession,
+    NetworkProfile,
+    Notification,
+    User,
+    database,
+    demo_path,
+)
 from .db import Base, DocumentPack, DocumentScan, FounderProfile, FounderTask, Introduction, LoginSession, NetworkProfile, Notification, User, database, demo_path
 from .network_catalog import LEGACY_NAMES, NetworkListing, catalog
 from .security import hash_password, valid_password
@@ -64,6 +81,9 @@ def seed(engine, *, reset=False, network_only=False):
                 session.execute(delete(FounderTask).where(FounderTask.founder_id == user.id))
                 session.execute(delete(DocumentPack).where(DocumentPack.founder_id == user.id))
                 session.execute(delete(DocumentScan).where(DocumentScan.founder_id == user.id))
+                session.execute(delete(ConversationTurn).where(ConversationTurn.founder_id == user.id))
+                session.execute(delete(FounderMemoryField).where(FounderMemoryField.founder_id == user.id))
+                session.execute(delete(FounderRoadmap).where(FounderRoadmap.founder_id == user.id))
                 session.merge(FounderProfile(founder_id=user.id, revision=0, confirmed_fields={}))
     return credentials
 

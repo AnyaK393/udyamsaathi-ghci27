@@ -124,5 +124,35 @@ Index("uq_pending_intro_pair", Introduction.sender_id, Introduction.recipient_id
       unique=True, sqlite_where=text("status = 'PENDING'"))
 
 
+class ConversationTurn(Base):
+    __tablename__ = "conversation_turns"
+    id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    seq: Mapped[int]
+    role: Mapped[str]
+    content: Mapped[str]
+    language: Mapped[str]
+    created_at: Mapped[int]
+
+
+class FounderMemoryField(Base):
+    __tablename__ = "founder_memory"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    field_key: Mapped[str] = mapped_column(primary_key=True)
+    value_json: Mapped[dict | str | int | list | None] = mapped_column(JSON, default=None)
+    status: Mapped[str] = mapped_column(default="proposed")
+    provenance: Mapped[str] = mapped_column(default="ai_extracted")
+    updated_at: Mapped[int]
+
+
+class FounderRoadmap(Base):
+    __tablename__ = "founder_roadmaps"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    profile_revision: Mapped[int] = mapped_column(default=0)
+    language: Mapped[str] = mapped_column(default="mr")
+    summary: Mapped[str]
+    roadmap_json: Mapped[list] = mapped_column(JSON, default=list)
+    actions_json: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[int]
 active_intro_pair = Index("uq_active_intro_pair", Introduction.sender_id, Introduction.recipient_id,
                           unique=True, sqlite_where=text("status IN ('PENDING','ACCEPTED')"))

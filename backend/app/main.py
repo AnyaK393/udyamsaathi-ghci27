@@ -13,10 +13,32 @@ from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .db import (
+    ConversationTurn,
+    DocumentPack,
+    DocumentScan,
+    FounderMemoryField,
+    FounderProfile,
+    FounderRoadmap,
+    FounderTask,
+    Introduction,
+    LoginSession,
+    NetworkProfile,
+    Notification,
+    User,
+    database,
+    demo_path,
+)
 from .db import active_intro_pair, DocumentPack, DocumentScan, FounderProfile, FounderTask, Introduction, NetworkProfile, Notification, LoginSession, User, database, demo_path
 from .schemas import (
     ApiError,
+    AssessmentRequest,
+    AssessmentResponse,
     ConfirmFields,
+    ConversationMemoryResponse,
+    ConversationStateResponse,
+    ConversationTurnRequest,
+    ConversationTurnResponse,
     ErrorDetail,
     Extraction,
     ExtractText,
@@ -25,11 +47,15 @@ from .schemas import (
     Login,
     Signup,
     SessionInfo,
+    SpeechRequest,
     Transcription,
     BusinessScenario,
     BusinessResponse,
     TaskUpdate,
     PilotInput,
+    RoadmapActionUpdate,
+    RoadmapRequest,
+    RoadmapResponse,
     SchemeQuery,
     DocumentConfirm,
     IntroRequest,
@@ -37,7 +63,12 @@ from .schemas import (
     NetworkOptIn, MentorEdit, SupplierEdit,
 )
 from .security import hash_password, token_hash, valid_password
-from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
+from .assessment import build_assessment
+from .conversation import ConversationError, converse
+from .memory import apply_memory_updates, serialize_memory
+from .roadmap import RoadmapError, generate_and_save_roadmap, serialize_roadmap
+from .tts import TtsError, synthesize
+from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
@@ -58,10 +89,10 @@ ERRORS = {
 }
 
 
-def error_response(status, code=None, message=None):
+def error_response(status, code=None, message=None, *, retryable=None):
     default_code, default_message = ERRORS.get(status, ("REQUEST_FAILED", "The request could not be completed."))
     code, message = code or default_code, message or default_message
-    body = ApiError(error=ErrorDetail(code=code, message=message, retryable=status == 503),
+    body = ApiError(error=ErrorDetail(code=code, message=message, retryable=status == 503 if retryable is None else retryable),
                     request_id=uuid4())
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
     return JSONResponse(body.model_dump(mode="json"), status_code=status, headers=headers)
@@ -84,6 +115,9 @@ def create_app(engine):
             connection.execute(text("ALTER TABLE introductions ADD COLUMN message VARCHAR"))
         active_intro_pair.create(connection, checkfirst=True)
     Notification.__table__.create(engine, checkfirst=True)
+    ConversationTurn.__table__.create(engine, checkfirst=True)
+    FounderMemoryField.__table__.create(engine, checkfirst=True)
+    FounderRoadmap.__table__.create(engine, checkfirst=True)
 
     def db_session():
         with Session(engine) as session:
@@ -207,8 +241,180 @@ def create_app(engine):
             raise HTTPException(409)
         return extract(body.text, body.synthetic_acknowledged, body.language)
 
+    @app.get("/api/v1/conversation", response_model=ConversationStateResponse,
+             responses={s: {"model": ApiError} for s in (401, 403, 503)})
+    def conversation_state(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        network = db.get(NetworkProfile, login.user_id)
+        rows = db.scalars(
+            select(ConversationTurn)
+            .where(ConversationTurn.founder_id == login.user_id)
+            .order_by(ConversationTurn.seq.asc())
+        ).all()
+        memory = serialize_memory(db, login.user_id, network)
+        return {
+            "mode": "live",
+            "messages": [
+                {
+                    "id": row.id,
+                    "role": row.role,
+                    "content": row.content,
+                    "language": row.language,
+                    "created_at": row.created_at,
+                }
+                for row in rows
+            ],
+            "memory": memory,
+            "profile_revision": memory["profile_revision"],
+        }
+
+    @app.get("/api/v1/conversation/memory", response_model=ConversationMemoryResponse,
+             responses={s: {"model": ApiError} for s in (401, 403, 503)})
+    def conversation_memory(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        network = db.get(NetworkProfile, login.user_id)
+        return {"mode": "live", "memory": serialize_memory(db, login.user_id, network)}
+
+    @app.post("/api/v1/conversation/turn", response_model=ConversationTurnResponse,
+              responses={s: {"model": ApiError} for s in (401, 403, 422, 429, 502, 503)})
+    def conversation_turn(body: ConversationTurnRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        network = db.get(NetworkProfile, login.user_id)
+        user = db.get(User, login.user_id)
+        founder_name = network.display_name if network and network.display_name else (user.username if user else "Founder")
+        city = network.city if network and network.city else ""
+
+        stored_rows = db.scalars(
+            select(ConversationTurn)
+            .where(ConversationTurn.founder_id == login.user_id)
+            .order_by(ConversationTurn.seq.asc())
+        ).all()
+        prior_history = (
+            [{"role": row.role, "content": row.content} for row in stored_rows[-20:]]
+            if stored_rows
+            else [turn.model_dump() for turn in body.history]
+        )
+        memory_before = serialize_memory(db, login.user_id, network)
+        try:
+            result = converse(
+                message=body.message,
+                history=prior_history,
+                language=body.language,
+                founder_name=founder_name,
+                city=city,
+                known_fields=memory_before["confirmed_fields"],
+                proposed_fields=memory_before["proposed_fields"],
+            )
+        except ConversationError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+
+        now = int(time.time())
+        next_seq = (stored_rows[-1].seq + 1) if stored_rows else 1
+        db.add(
+            ConversationTurn(
+                founder_id=login.user_id,
+                seq=next_seq,
+                role="user",
+                content=body.message.strip(),
+                language=body.language,
+                created_at=now,
+            )
+        )
+        db.add(
+            ConversationTurn(
+                founder_id=login.user_id,
+                seq=next_seq + 1,
+                role="assistant",
+                content=result["reply"],
+                language=body.language,
+                created_at=now,
+            )
+        )
+        changed, _ = apply_memory_updates(
+            db,
+            login.user_id,
+            result.get("extracted_updates", {}),
+            result.get("confirmed_updates", {}),
+        )
+        db.commit()
+        memory_after = serialize_memory(db, login.user_id, network)
+        recalculated = (
+            build_assessment(db, login.user_id, body.language, include_ai_explanation=False)
+            if changed
+            else None
+        )
+        return {
+            "mode": "live",
+            "reply": result["reply"],
+            "language": result["language"],
+            "ready_for_summary": result["ready_for_summary"],
+            "memory": memory_after,
+            "profile_revision": memory_after["profile_revision"],
+            "assessment": recalculated,
+        }
+
+    @app.post("/api/v1/conversation/assess", response_model=AssessmentResponse,
+              responses={s: {"model": ApiError} for s in (401, 403, 422, 503)})
+    def conversation_assess(body: AssessmentRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        return build_assessment(db, login.user_id, body.language, include_ai_explanation=True)
+
+    @app.get("/api/v1/conversation/roadmap", response_model=RoadmapResponse,
+             responses={s: {"model": ApiError} for s in (401, 403, 503)})
+    def get_roadmap(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        row = db.get(FounderRoadmap, login.user_id)
+        return {"mode": "live", "roadmap": serialize_roadmap(row, profile.revision)}
+
+    @app.post("/api/v1/conversation/roadmap", response_model=RoadmapResponse,
+              responses={s: {"model": ApiError} for s in (401, 403, 422, 429, 502, 503)})
+    def create_roadmap(body: RoadmapRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        try:
+            return {"mode": "live", "roadmap": generate_and_save_roadmap(db, login.user_id, body.language)}
+        except RoadmapError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+
+    @app.patch("/api/v1/conversation/roadmap/actions/{action_id}", response_model=RoadmapResponse,
+               responses={s: {"model": ApiError} for s in (401, 403, 404, 422, 503)})
+    def update_roadmap_action(action_id: str, body: RoadmapActionUpdate, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        row = db.get(FounderRoadmap, login.user_id)
+        if row is None:
+            raise HTTPException(404)
+        actions = list(row.actions_json or [])
+        updated = False
+        new_actions = []
+        for item in actions:
+            if item.get("id") == action_id:
+                new_actions.append({**item, "status": body.status})
+                updated = True
+            else:
+                new_actions.append(item)
+        if not updated:
+            raise HTTPException(404)
+        row.actions_json = new_actions
+        row.updated_at = int(time.time())
+        db.commit()
+        db.refresh(row)
+        return {"mode": "live", "roadmap": serialize_roadmap(row, profile.revision)}
+
     @app.post("/api/v1/voice/transcribe", response_model=Transcription,
-              responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 503)})
+              responses={s: {"model": ApiError} for s in (401, 403, 413, 422, 429, 502, 503)})
     async def voice_transcribe(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
@@ -222,7 +428,25 @@ def create_app(engine):
             body.extend(chunk)
             if len(body) > MAX_BODY_BYTES:
                 raise HTTPException(413)
-        return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
+        try:
+            return transcribe(*parse_upload(body, request.headers.get("content-type", "")))
+        except SttError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+
+    @app.post("/api/v1/voice/speak",
+              responses={200: {"content": {"audio/mpeg": {}}}, **{s: {"model": ApiError} for s in (401, 403, 422, 429, 502, 503)}})
+    def voice_speak(body: SpeechRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        try:
+            audio = synthesize(body.text, body.language, body.pace)
+        except TtsError as exc:
+            return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
+        return Response(
+            audio,
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+        )
 
     @app.post("/api/v1/business/analyze")
     def business_analyze(body: BusinessScenario, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):

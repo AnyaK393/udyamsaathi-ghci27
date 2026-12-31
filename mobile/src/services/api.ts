@@ -131,6 +131,94 @@ export type Scan = {
   fields: Fields;
 };
 export type ChecklistItem = { title: string; why: string; url: string };
+export type FounderMemorySnapshot = {
+  signup: { display_name: string; city: string; language: "mr" | "hi" | "en" };
+  fields: Record<string, { value: unknown; status: "unknown" | "proposed" | "confirmed"; provenance: string | null; updated_at: number | null }>;
+  proposed_fields: Record<string, string | number>;
+  confirmed_fields: Record<string, string | number>;
+  unknown_fields: string[];
+  profile_revision: number;
+};
+
+export type StoredMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  language: "mr" | "hi" | "en";
+  created_at: number;
+};
+
+export type BusinessAssessment = {
+  mode: "live";
+  profile_revision: number;
+  status: "incomplete" | "loss_making" | "break_even" | "profitable";
+  business_type: string | null;
+  business_stage: string | null;
+  unit_economics: {
+    price_paise: number | null;
+    unit_variable_cost_paise: number | null;
+    unit_contribution_paise: number | null;
+    margin_percent: number | null;
+    monthly_contribution_paise: number | null;
+    fixed_cost_paise: number | null;
+    operating_surplus_paise: number | null;
+    break_even_units: number | null;
+  };
+  capital: {
+    available_capital_paise: number | null;
+    estimated_monthly_need_paise: number | null;
+    funding_gap_paise: number | null;
+    fixed_costs_included: boolean;
+    status: "unknown" | "gap" | "covered";
+  };
+  demand: {
+    existing_customers: string | null;
+    target_customers: string | null;
+    sales_channels: string | null;
+  };
+  capacity: {
+    expected_units: number | null;
+    equipment: string | null;
+    workspace: string | null;
+    team_size: number | null;
+    experience: string | null;
+  };
+  support_matches: { id: string; display_name: string; role: string; trade: string; city: string; illustrative: boolean }[];
+  illustrative_data_notice: string;
+  missing_fields: string[];
+  pending_confirmation?: Record<string, number>;
+  missing_questions: string[];
+  explanation: string;
+  explanation_mode: "live" | "deterministic";
+  seasonal_opportunities: string | null;
+};
+
+export type RoadmapMilestone = {
+  phase: string;
+  title: string;
+  goal: string;
+};
+
+export type RoadmapAction = {
+  id: string;
+  title: string;
+  why: string;
+  timeframe: string;
+  route: "/network" | "/capital" | "/documents" | null;
+  status: "pending" | "completed";
+};
+
+export type RoadmapData = {
+  profile_revision: number;
+  stale: boolean;
+  language: "mr" | "hi" | "en";
+  summary: string;
+  roadmap: RoadmapMilestone[];
+  actions: RoadmapAction[];
+  spoken_summary: string;
+  updated_at: number;
+};
+
 export type Profile = {
   fixture_tasks?: string[];
   founder_id: string;
@@ -179,7 +267,7 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      pdf || path.endsWith("/scan") ? 30000 : 12000,
+      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") || path.endsWith("/conversation/assess") || path.endsWith("/conversation/roadmap") || path.endsWith("/voice/speak") ? 30000 : 12000,
     );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {
@@ -188,8 +276,14 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
       });
       if (!res.ok) {
         if (res.status === 409 && path !== "/api/v1/auth/signup") throw Error("STALE");
-        const body: ApiError = await res.json();
-        throw Error(body.error.code);
+        let code = `HTTP_${res.status}`;
+        try {
+          const body: ApiError = await res.json();
+          if (body?.error?.code) code = body.error.code;
+        } catch {
+          /* Keep HTTP status code when response is not JSON. */
+        }
+        throw Error(code);
       }
       if (pdf) {
         if (
@@ -199,6 +293,13 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-")
           throw Error("PDF");
+        return bytes as T;
+      }
+      if (path === "/api/v1/voice/speak") {
+        if (res.headers.get("content-type")?.split(";")[0] !== "audio/mpeg")
+          throw Error("AUDIO");
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (!bytes.length) throw Error("AUDIO");
         return bytes as T;
       }
       return res.status === 204 ? (undefined as T) : await res.json();
@@ -430,24 +531,121 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           body: JSON.stringify({ status }),
         });
       },
-      async transcribe(uri: string, language: string) {
+      async transcribe(uri: string, language: string, audioBytes?: Uint8Array) {
+        const ext = uri.split("?")[0].split(".").pop()?.toLowerCase() ?? "m4a";
+        const audioTypes: Record<string, string> = {
+          m4a: "audio/mp4",
+          mp4: "audio/mp4",
+          aac: "audio/aac",
+          mp3: "audio/mpeg",
+          wav: "audio/wav",
+          webm: "audio/webm",
+          ogg: "audio/ogg",
+        };
+        const safeExt = audioTypes[ext] ? ext : "m4a";
         const form = new FormData();
-        form.append("audio", {
-          uri,
-          name: "idea.m4a",
-          type: "audio/mp4",
-        } as unknown as Blob);
+        // Expo SDK 58 fetch rejects legacy { uri, name, type } objects; pass a Blob/bytes-backed part.
+        const audioPart = audioBytes
+          ? {
+              name: `idea.${safeExt}`,
+              type: audioTypes[safeExt],
+              bytes: async () => audioBytes,
+            }
+          : new Blob([], { type: audioTypes[safeExt] });
+        form.append("audio", audioPart as unknown as Blob);
         form.append("language", language);
         form.append("demo_acknowledged", "true");
         const result = await post<{ mode: string; transcript: string }>(
           "voice/transcribe",
           form,
-          true,
         );
-        if (result.mode !== "live") throw Error("TRANSCRIPTION_UNAVAILABLE");
         if (typeof result.transcript !== "string" || !result.transcript.trim())
           throw Error("TRANSCRIPT");
         return result.transcript;
+      },
+      async speak(text: string, language: "mr" | "hi" | "en", pace = 1.0) {
+        return request<Uint8Array>("/api/v1/voice/speak", {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language, pace }),
+        });
+      },
+      async conversation() {
+        const result = await request<{
+          mode: "live";
+          messages: StoredMessage[];
+          memory: FounderMemorySnapshot;
+          profile_revision: number;
+        }>("/api/v1/conversation", { headers });
+        if (result.mode !== "live" || !Array.isArray(result.messages))
+          throw Error("MODE");
+        return result;
+      },
+      async conversationMemory() {
+        const result = await request<{
+          mode: "live";
+          memory: FounderMemorySnapshot;
+        }>("/api/v1/conversation/memory", { headers });
+        if (result.mode !== "live" || !result.memory) throw Error("MODE");
+        return result.memory;
+      },
+      async assessBusiness(language: "mr" | "hi" | "en" = "mr") {
+        const result = await post<BusinessAssessment>("conversation/assess", { language });
+        if (!result.unit_economics || !result.status) throw Error("ASSESSMENT");
+        return result;
+      },
+      async roadmap() {
+        const result = await request<{
+          mode: "live";
+          roadmap: RoadmapData | null;
+        }>("/api/v1/conversation/roadmap", { headers });
+        if (result.mode !== "live") throw Error("MODE");
+        return result.roadmap;
+      },
+      async generateRoadmap(language: "mr" | "hi" | "en" = "mr") {
+        const result = await post<{
+          mode: "live";
+          roadmap: RoadmapData | null;
+        }>("conversation/roadmap", { language });
+        if (!result.roadmap || !Array.isArray(result.roadmap.actions) || result.roadmap.actions.length !== 3)
+          throw Error("ROADMAP_PROVIDER_ERROR");
+        return result.roadmap;
+      },
+      async updateRoadmapAction(actionId: string, status: "pending" | "completed") {
+        if (!/^[a-zA-Z0-9_-]+$/.test(actionId)) throw Error("INVALID_INPUT");
+        const result = await request<{
+          mode: "live";
+          roadmap: RoadmapData | null;
+        }>("/api/v1/conversation/roadmap/actions/" + encodeURIComponent(actionId), {
+          method: "PATCH",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (result.mode !== "live" || !result.roadmap) throw Error("ROADMAP_PROVIDER_ERROR");
+        return result.roadmap;
+      },
+      async conversationTurn(
+        message: string,
+        history: { role: "user" | "assistant"; content: string }[],
+        language: "mr" | "hi" | "en" = "mr",
+      ) {
+        const result = await post<{
+          mode: "live";
+          reply: string;
+          language: "mr" | "hi" | "en";
+          ready_for_summary: boolean;
+          memory?: FounderMemorySnapshot;
+          profile_revision?: number;
+          assessment?: BusinessAssessment | null;
+        }>("conversation/turn", {
+          message,
+          history,
+          language,
+          synthetic_acknowledged: true,
+        });
+        if (typeof result.reply !== "string" || !result.reply.trim())
+          throw Error("CONVERSATION_PROVIDER_ERROR");
+        return result;
       },
       async extract(text: string, profile_revision: number, language: "mr" | "hi" | "en" = "mr") {
         const result = await post<{
