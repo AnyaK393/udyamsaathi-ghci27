@@ -111,8 +111,11 @@ def create_app(engine):
     NetworkListing.__table__.create(engine, checkfirst=True)
     Introduction.__table__.create(engine, checkfirst=True)
     with engine.begin() as connection:
-        if 'message' not in {column['name'] for column in inspect(connection).get_columns('introductions')}:
+        intro_columns = {column['name'] for column in inspect(connection).get_columns('introductions')}
+        if 'message' not in intro_columns:
             connection.execute(text("ALTER TABLE introductions ADD COLUMN message VARCHAR"))
+        if 'consent_version' not in intro_columns:
+            connection.execute(text("ALTER TABLE introductions ADD COLUMN consent_version VARCHAR NOT NULL DEFAULT ''"))
         active_intro_pair.create(connection, checkfirst=True)
     Notification.__table__.create(engine, checkfirst=True)
     ConversationTurn.__table__.create(engine, checkfirst=True)
