@@ -100,11 +100,122 @@ class ConversationTurnRequest(BaseModel):
     synthetic_acknowledged: Literal[True]
 
 
+class MemoryFieldState(BaseModel):
+    value: str | int | list[str] | None = None
+    status: Literal["unknown", "proposed", "confirmed"]
+    provenance: Literal["founder", "ai_extracted", "signup"] | None = None
+    updated_at: int | None = None
+
+
+class MemorySignup(BaseModel):
+    display_name: str
+    city: str
+    language: Literal["mr", "hi", "en"]
+
+
+class FounderMemorySnapshot(BaseModel):
+    signup: MemorySignup
+    fields: dict[str, MemoryFieldState]
+    proposed_fields: dict[str, str | int]
+    confirmed_fields: dict[str, str | int]
+    unknown_fields: list[str]
+    profile_revision: int
+
+
+class StoredMessage(BaseModel):
+    id: str
+    role: Literal["user", "assistant"]
+    content: str
+    language: Literal["mr", "hi", "en"]
+    created_at: int
+
+
+class ConversationStateResponse(BaseModel):
+    mode: Literal["live"] = "live"
+    messages: list[StoredMessage]
+    memory: FounderMemorySnapshot
+    profile_revision: int
+
+
+class ConversationMemoryResponse(BaseModel):
+    mode: Literal["live"] = "live"
+    memory: FounderMemorySnapshot
+
+
 class ConversationTurnResponse(BaseModel):
     mode: Literal["live"] = "live"
     reply: str
     language: Literal["mr", "hi", "en"]
     ready_for_summary: bool = False
+    memory: FounderMemorySnapshot
+    profile_revision: int
+    assessment: dict | None = None
+
+
+class AssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["mr", "hi", "en"] = "mr"
+
+
+class AssessmentResponse(BaseModel):
+    mode: Literal["live"] = "live"
+    profile_revision: int
+    status: Literal["incomplete", "loss_making", "break_even", "profitable"]
+    business_type: str | None = None
+    business_stage: str | None = None
+    unit_economics: dict
+    capital: dict
+    demand: dict
+    capacity: dict
+    support_matches: list[dict]
+    illustrative_data_notice: str
+    missing_fields: list[str]
+    pending_confirmation: dict[str, int] = Field(default_factory=dict)
+    missing_questions: list[str]
+    explanation: str
+    explanation_mode: Literal["live", "deterministic"]
+    seasonal_opportunities: str | None = None
+
+
+class RoadmapMilestone(BaseModel):
+    phase: str
+    title: str
+    goal: str
+
+
+class RoadmapAction(BaseModel):
+    id: str
+    title: str
+    why: str
+    timeframe: str
+    route: Literal["/network", "/capital", "/documents"] | None = None
+    status: Literal["pending", "completed"]
+
+
+class RoadmapData(BaseModel):
+    profile_revision: int
+    stale: bool
+    language: Literal["mr", "hi", "en"]
+    summary: str
+    roadmap: list[RoadmapMilestone]
+    actions: list[RoadmapAction]
+    spoken_summary: str
+    updated_at: int
+
+
+class RoadmapResponse(BaseModel):
+    mode: Literal["live"] = "live"
+    roadmap: RoadmapData | None = None
+
+
+class RoadmapRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["mr", "hi", "en"] = "mr"
+
+
+class RoadmapActionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["pending", "completed"]
 
 
 class SpeechRequest(BaseModel):

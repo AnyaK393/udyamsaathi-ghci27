@@ -394,6 +394,112 @@
         ]
       }
     },
+    "/api/v1/conversation": {
+      "get": {
+        "summary": "Conversation State",
+        "operationId": "conversation_state_api_v1_conversation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationStateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conversation/memory": {
+      "get": {
+        "summary": "Conversation Memory",
+        "operationId": "conversation_memory_api_v1_conversation_memory_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationMemoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/conversation/turn": {
       "post": {
         "summary": "Conversation Turn",
@@ -485,6 +591,317 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/conversation/assess": {
+      "post": {
+        "summary": "Conversation Assess",
+        "operationId": "conversation_assess_api_v1_conversation_assess_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssessmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conversation/roadmap": {
+      "get": {
+        "summary": "Get Roadmap",
+        "operationId": "get_roadmap_api_v1_conversation_roadmap_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create Roadmap",
+        "operationId": "create_roadmap_api_v1_conversation_roadmap_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoadmapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conversation/roadmap/actions/{action_id}": {
+      "patch": {
+        "summary": "Update Roadmap Action",
+        "operationId": "update_roadmap_action_api_v1_conversation_roadmap_actions__action_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Action Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoadmapActionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoadmapResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
       }
     },
     "/api/v1/voice/transcribe": {
@@ -1443,6 +1860,161 @@
         ],
         "title": "ApiError"
       },
+      "AssessmentRequest": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "mr",
+              "hi",
+              "en"
+            ],
+            "title": "Language",
+            "default": "mr"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AssessmentRequest"
+      },
+      "AssessmentResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "live",
+            "title": "Mode",
+            "default": "live"
+          },
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "incomplete",
+              "loss_making",
+              "break_even",
+              "profitable"
+            ],
+            "title": "Status"
+          },
+          "business_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Type"
+          },
+          "business_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Stage"
+          },
+          "unit_economics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Unit Economics"
+          },
+          "capital": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Capital"
+          },
+          "demand": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Demand"
+          },
+          "capacity": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Capacity"
+          },
+          "support_matches": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Support Matches"
+          },
+          "illustrative_data_notice": {
+            "type": "string",
+            "title": "Illustrative Data Notice"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Fields"
+          },
+          "pending_confirmation": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Pending Confirmation"
+          },
+          "missing_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Questions"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "explanation_mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "deterministic"
+            ],
+            "title": "Explanation Mode"
+          },
+          "seasonal_opportunities": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seasonal Opportunities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "status",
+          "unit_economics",
+          "capital",
+          "demand",
+          "capacity",
+          "support_matches",
+          "illustrative_data_notice",
+          "missing_fields",
+          "missing_questions",
+          "explanation",
+          "explanation_mode"
+        ],
+        "title": "AssessmentResponse"
+      },
       "BusinessResponse": {
         "properties": {
           "profile_revision": {
@@ -1553,6 +2125,55 @@
         ],
         "title": "ConfirmFields"
       },
+      "ConversationMemoryResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "live",
+            "title": "Mode",
+            "default": "live"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/FounderMemorySnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "memory"
+        ],
+        "title": "ConversationMemoryResponse"
+      },
+      "ConversationStateResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "live",
+            "title": "Mode",
+            "default": "live"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/StoredMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/FounderMemorySnapshot"
+          },
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages",
+          "memory",
+          "profile_revision"
+        ],
+        "title": "ConversationStateResponse"
+      },
       "ConversationTurnRequest": {
         "properties": {
           "message": {
@@ -1618,12 +2239,33 @@
             "type": "boolean",
             "title": "Ready For Summary",
             "default": false
+          },
+          "memory": {
+            "$ref": "#/components/schemas/FounderMemorySnapshot"
+          },
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          },
+          "assessment": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessment"
           }
         },
         "type": "object",
         "required": [
           "reply",
-          "language"
+          "language",
+          "memory",
+          "profile_revision"
         ],
         "title": "ConversationTurnResponse"
       },
@@ -1810,6 +2452,69 @@
         ],
         "title": "FounderInfo"
       },
+      "FounderMemorySnapshot": {
+        "properties": {
+          "signup": {
+            "$ref": "#/components/schemas/MemorySignup"
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MemoryFieldState"
+            },
+            "type": "object",
+            "title": "Fields"
+          },
+          "proposed_fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Proposed Fields"
+          },
+          "confirmed_fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Confirmed Fields"
+          },
+          "unknown_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unknown Fields"
+          },
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signup",
+          "fields",
+          "proposed_fields",
+          "confirmed_fields",
+          "unknown_fields",
+          "profile_revision"
+        ],
+        "title": "FounderMemorySnapshot"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1922,6 +2627,99 @@
         ],
         "title": "Login"
       },
+      "MemoryFieldState": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "proposed",
+              "confirmed"
+            ],
+            "title": "Status"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "founder",
+                  "ai_extracted",
+                  "signup"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "MemoryFieldState"
+      },
+      "MemorySignup": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "mr",
+              "hi",
+              "en"
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "city",
+          "language"
+        ],
+        "title": "MemorySignup"
+      },
       "NetworkOptIn": {
         "properties": {
           "opted_in": {
@@ -1980,6 +2778,198 @@
           "allocated_savings_paise"
         ],
         "title": "PilotInput"
+      },
+      "RoadmapAction": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          },
+          "timeframe": {
+            "type": "string",
+            "title": "Timeframe"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "/network",
+                  "/capital",
+                  "/documents"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "why",
+          "timeframe",
+          "status"
+        ],
+        "title": "RoadmapAction"
+      },
+      "RoadmapActionUpdate": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RoadmapActionUpdate"
+      },
+      "RoadmapData": {
+        "properties": {
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "mr",
+              "hi",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "roadmap": {
+            "items": {
+              "$ref": "#/components/schemas/RoadmapMilestone"
+            },
+            "type": "array",
+            "title": "Roadmap"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/RoadmapAction"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "spoken_summary": {
+            "type": "string",
+            "title": "Spoken Summary"
+          },
+          "updated_at": {
+            "type": "integer",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "stale",
+          "language",
+          "summary",
+          "roadmap",
+          "actions",
+          "spoken_summary",
+          "updated_at"
+        ],
+        "title": "RoadmapData"
+      },
+      "RoadmapMilestone": {
+        "properties": {
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "title",
+          "goal"
+        ],
+        "title": "RoadmapMilestone"
+      },
+      "RoadmapRequest": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "mr",
+              "hi",
+              "en"
+            ],
+            "title": "Language",
+            "default": "mr"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RoadmapRequest"
+      },
+      "RoadmapResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "live",
+            "title": "Mode",
+            "default": "live"
+          },
+          "roadmap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoadmapData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "RoadmapResponse"
       },
       "SchemeQuery": {
         "properties": {
@@ -2149,6 +3139,48 @@
           "text"
         ],
         "title": "SpeechRequest"
+      },
+      "StoredMessage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "mr",
+              "hi",
+              "en"
+            ],
+            "title": "Language"
+          },
+          "created_at": {
+            "type": "integer",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "content",
+          "language",
+          "created_at"
+        ],
+        "title": "StoredMessage"
       },
       "TaskUpdate": {
         "properties": {

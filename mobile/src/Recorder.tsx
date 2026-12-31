@@ -88,9 +88,11 @@ export function Recorder({
     }
   }, []);
 
-  const clear = useCallback(() => {
-    onLocalAction?.();
-    fail("");
+  const clearClip = useCallback((notifyLocalAction: boolean) => {
+    if (notifyLocalAction) {
+      onLocalAction?.();
+      fail("");
+    }
     try {
       player.pause();
       player.replace(null);
@@ -104,6 +106,8 @@ export function Recorder({
     lastDurationRef.current = 0;
     setClip(null);
   }, [onLocalAction, player]);
+
+  const clear = useCallback(() => clearClip(true), [clearClip]);
 
   const runUpload = useCallback(
     async (uri: string) => {
@@ -119,7 +123,8 @@ export function Recorder({
         const bytes = await new File(uri).bytes();
         const ok = await uploader(uri, bytes);
         if (ok && currentUriRef.current === uri) {
-          clear();
+          // Clear silently so auto-playing TTS from the AI reply is not stopped.
+          clearClip(false);
         }
       } catch (err) {
         fail(
@@ -132,7 +137,7 @@ export function Recorder({
         setTranscribing(false);
       }
     },
-    [clear, player],
+    [clearClip, player, t],
   );
 
   const finalizeClip = useCallback(

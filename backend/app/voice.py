@@ -72,7 +72,8 @@ def safe_text(text):
     return not re.search(
         r'@|\b\d{10,12}\b|\b\d{4}[\s-]\d{4}[\s-]\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b'
         r'|(?:\+91[\s-]?)?[6-9]\d{4}[\s-]\d{5}\b'
-        r'|aadhaar|aadhar|pan number|phone number|contact number|mobile number|आधार|फोन नंबर|मोबाईल नंबर',
+        r'|aadhaar|aadhar|pan number|phone number|contact number|mobile number'
+        r'|आधार\s*(?:नंबर|क्रमांक|कार्ड|संख्या|number|card)|फोन नंबर|मोबाईल नंबर',
         text,
         re.I,
     )

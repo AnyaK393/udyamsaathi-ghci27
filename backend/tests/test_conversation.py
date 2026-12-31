@@ -147,9 +147,182 @@ def test_conversation_turn_accepts_plain_text_gemini_reply(setup, monkeypatch):
         json={"message": "मला पापड बनवायचे आहेत.", "history": [], "language": "mr", "synthetic_acknowledged": True},
     )
     assert resp.status_code == 200
-    assert resp.json() == {
-        "mode": "live",
-        "reply": "छान कल्पना आहे! तुम्ही हे पापड कोणाला विकणार आहात?",
-        "language": "mr",
-        "ready_for_summary": False,
-    }
+    assert resp.json()["mode"] == "live"
+    assert resp.json()["reply"] == "छान कल्पना आहे! तुम्ही हे पापड कोणाला विकणार आहात?"
+    assert resp.json()["language"] == "mr"
+    assert resp.json()["ready_for_summary"] is False
+
+
+def test_memory_persistence_confirmation_correction_and_account_isolation(tmp_path, monkeypatch):
+    from sqlalchemy.orm import Session
+    from app.db import ConversationTurn, FounderMemoryField, User
+
+    engine = database(tmp_path / "memory.sqlite3")
+    passwords = seed(engine)
+    monkeypatch.setattr("app.conversation.key", lambda name: "test-key" if name == "GEMINI_API_KEY" else "")
+
+    def queue_gemini(replies):
+        remaining = list(replies)
+
+        def fake(url, **_kwargs):
+            payload = remaining.pop(0)
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+                request=httpx.Request("POST", url),
+            )
+
+        monkeypatch.setattr("app.conversation.httpx.post", fake)
+
+    with TestClient(create_app(engine)) as client:
+        sunita = sign_in(client, passwords, "sunita")
+        # Create a second independent founder account.
+        signup = client.post(
+            "/api/v1/auth/signup",
+            json={
+                "full_name": "Meena Test",
+                "username": "meena_cf05",
+                "password": "password123",
+                "city": "Nashik",
+                "role": "founder",
+                "language": "hi",
+            },
+        )
+        assert signup.status_code == 201
+        meena = {"Authorization": "Bearer " + signup.json()["access_token"]}
+
+        # Initial memory reuses signup info and marks discovery fields unknown.
+        initial = client.get("/api/v1/conversation", headers=meena)
+        assert initial.status_code == 200
+        assert initial.json()["messages"] == []
+        assert initial.json()["memory"]["signup"] == {
+            "display_name": "Meena Test",
+            "city": "Nashik",
+            "language": "hi",
+        }
+        assert "available_capital_paise" in initial.json()["memory"]["unknown_fields"]
+
+        # Turn 1: extract proposed facts (including financial capital -> MUST stay proposed!).
+        # Turn 2: confirm capital (500000) and business_type -> promoted to confirmed + synced to profile.
+        # Turn 3: AI tries to overwrite confirmed capital with wrong extracted value (99900) -> MUST be blocked!
+        # Turn 4: founder explicitly corrects price/capital via confirmed_updates -> MUST update + bump revision!
+        queue_gemini([
+            {
+                "reply": "Great! So you have ₹5,000 capital to start pickles, right?",
+                "ready_for_summary": False,
+                "extracted_updates": {
+                    "business_type": "pickle",
+                    "business_stage": "new",
+                    "available_capital_paise": 500_000,
+                    "team_size": 1,
+                },
+                "confirmed_updates": {},
+            },
+            {
+                "reply": "Got it, ₹5,000 budget confirmed. What price per jar are you thinking?",
+                "ready_for_summary": False,
+                "extracted_updates": {},
+                "confirmed_updates": {
+                    "business_type": "pickle",
+                    "available_capital_paise": 500_000,
+                },
+            },
+            {
+                "reply": "Do you sell to neighbors yet?",
+                "ready_for_summary": False,
+                "extracted_updates": {
+                    "available_capital_paise": 99_900,
+                    "target_customers": "neighbors",
+                },
+                "confirmed_updates": {},
+            },
+            {
+                "reply": "Updated your budget to ₹8,000. Anything else?",
+                "ready_for_summary": False,
+                "extracted_updates": {},
+                "confirmed_updates": {"available_capital_paise": 800_000},
+            },
+        ])
+
+        r1 = client.post(
+            "/api/v1/conversation/turn",
+            headers=sunita,
+            json={"message": "I want to start pickles with 5000.", "language": "en", "synthetic_acknowledged": True},
+        )
+        assert r1.status_code == 200
+        assert r1.json()["memory"]["proposed_fields"]["available_capital_paise"] == 500_000
+        assert "available_capital_paise" not in r1.json()["memory"]["confirmed_fields"]
+
+        r2 = client.post(
+            "/api/v1/conversation/turn",
+            headers=sunita,
+            json={"message": "Yes, ₹5,000 is right.", "language": "en", "synthetic_acknowledged": True},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["memory"]["confirmed_fields"]["available_capital_paise"] == 500_000
+        assert r2.json()["memory"]["confirmed_fields"]["business_type"] == "pickle"
+        assert r2.json()["profile_revision"] == 1
+
+        # Unsupported AI extraction must NOT overwrite confirmed capital.
+        r3 = client.post(
+            "/api/v1/conversation/turn",
+            headers=sunita,
+            json={"message": "I plan to sell to neighbors.", "language": "en", "synthetic_acknowledged": True},
+        )
+        assert r3.status_code == 200
+        assert r3.json()["memory"]["confirmed_fields"]["available_capital_paise"] == 500_000
+        assert r3.json()["memory"]["proposed_fields"]["target_customers"] == "neighbors"
+
+        # Explicit founder correction DOES update confirmed capital & bumps revision.
+        r4 = client.post(
+            "/api/v1/conversation/turn",
+            headers=sunita,
+            json={"message": "Actually my budget is ₹8,000 now.", "language": "en", "synthetic_acknowledged": True},
+        )
+        assert r4.status_code == 200
+        assert r4.json()["memory"]["confirmed_fields"]["available_capital_paise"] == 800_000
+        assert r4.json()["profile_revision"] == 2
+        assert client.get("/api/v1/founder", headers=sunita).json()["confirmed_fields"]["available_capital_paise"] == 800_000
+
+        # Account isolation: Meena sees zero messages and zero memory from Sunita.
+        meena_state = client.get("/api/v1/conversation", headers=meena).json()
+        assert meena_state["messages"] == []
+        assert meena_state["memory"]["confirmed_fields"] == {}
+        assert meena_state["memory"]["proposed_fields"] == {}
+
+    # Simulated app restart: fresh app instance + new login resumes all 8 turns & memory.
+    with TestClient(create_app(engine)) as restarted:
+        sunita_fresh = sign_in(restarted, passwords, "sunita")
+        resumed = restarted.get("/api/v1/conversation", headers=sunita_fresh).json()
+        assert len(resumed["messages"]) == 8
+        assert resumed["memory"]["confirmed_fields"]["available_capital_paise"] == 800_000
+        assert resumed["memory"]["fields"]["available_capital_paise"]["status"] == "confirmed"
+        assert resumed["memory"]["fields"]["target_customers"]["status"] == "proposed"
+        assert resumed["memory"]["fields"]["challenges"]["status"] == "unknown"
+
+        # Memory route is readable for future Capital / My Docs / Network integration.
+        mem_only = restarted.get("/api/v1/conversation/memory", headers=sunita_fresh).json()
+        assert mem_only["memory"]["confirmed_fields"]["business_type"] == "pickle"
+
+    # Failed turn does NOT persist the user message.
+    with TestClient(create_app(engine)) as restarted:
+        sunita_fresh = sign_in(restarted, passwords, "sunita")
+        monkeypatch.setattr(
+            "app.conversation.httpx.post",
+            lambda url, *_a, **_kw: httpx.Response(500, request=httpx.Request("POST", url)),
+        )
+        fail = restarted.post(
+            "/api/v1/conversation/turn",
+            headers=sunita_fresh,
+            json={"message": "Should not save", "language": "en", "synthetic_acknowledged": True},
+        )
+        assert fail.status_code == 502
+        assert len(restarted.get("/api/v1/conversation", headers=sunita_fresh).json()["messages"]) == 8
+
+    # Seed --reset clears conversation turns & founder memory for demo founder.
+    seed(engine, reset=True)
+    with Session(engine) as db:
+        sunita_id = db.query(User).filter_by(username="sunita").one().id
+        assert db.query(ConversationTurn).filter_by(founder_id=sunita_id).count() == 0
+        assert db.query(FounderMemoryField).filter_by(founder_id=sunita_id).count() == 0
+    engine.dispose()

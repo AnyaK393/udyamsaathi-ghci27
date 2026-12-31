@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext, useRef, useCallback } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
   setAudioModeAsync,
   useAudioPlayer,
@@ -10,6 +10,9 @@ import { File, Paths } from "expo-file-system";
 import { Button, Card, Feedback, Language, colors, useLabel } from "./ui";
 import { Recorder } from "./Recorder";
 import {
+  type BusinessAssessment,
+  type RoadmapAction,
+  type RoadmapData,
   type SessionClient,
   type Profile,
   fixture,
@@ -84,12 +87,15 @@ const inputStyle = {
 
 export function Voice({
   client,
+  profile,
+  save,
 }: {
   client: SessionClient | null;
   profile: Profile;
   save: (p: Profile) => void;
 }) {
   const t = useLabel();
+  const router = useRouter();
   const lang = useContext(Language).code;
   const [text, setText] = useState("");
   const [consent, allow] = useState(false);
@@ -100,6 +106,13 @@ export function Voice({
   const [slow, setSlow] = useState(false);
   const [muted, setMuted] = useState<boolean>(() => loadMutedPref());
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
+  const [memorySummary, setMemorySummary] = useState<{ confirmed: number; proposed: number }>({
+    confirmed: Object.keys(profile.confirmed_fields || {}).length,
+    proposed: 0,
+  });
+  const [assessment, setAssessment] = useState<BusinessAssessment | null>(null);
+  const [roadmap, setRoadmap] = useState<RoadmapData | null>(null);
+  const historyLoadedForRef = useRef<string | null>(null);
 
   const sendingRef = useRef(false);
   const messagesRef = useRef<ConversationMessage[]>([]);
@@ -116,6 +129,53 @@ export function Voice({
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  // Restore persisted conversation & structured memory for this authenticated founder.
+  useEffect(() => {
+    const founderId = profile.founder_id;
+    if (!client || client.role !== "founder") {
+      historyLoadedForRef.current = null;
+      return;
+    }
+    if (historyLoadedForRef.current === founderId) return;
+    let active = true;
+    lastAutoSpokenIdRef.current = null;
+    client
+      .conversation()
+      .then((state) => {
+        if (!active) return;
+        const restored: ConversationMessage[] = state.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+        }));
+        const lastAssistant = [...restored].reverse().find((m) => m.role === "assistant");
+        if (lastAssistant) {
+          // Do not auto-play old resumed turns on app open.
+          lastAutoSpokenIdRef.current = lastAssistant.id;
+        }
+        setMessages(restored);
+        setMemorySummary({
+          confirmed: Object.keys(state.memory.confirmed_fields).length,
+          proposed: Object.keys(state.memory.proposed_fields).length,
+        });
+        historyLoadedForRef.current = founderId;
+      })
+      .catch(() => {
+        if (active) historyLoadedForRef.current = founderId;
+      });
+    client
+      .roadmap()
+      .then((saved) => {
+        if (active) setRoadmap(saved);
+      })
+      .catch(() => {
+        /* Non-fatal if no roadmap exists yet or network blips on resume. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, profile.founder_id]);
 
   useEffect(() => {
     slowRef.current = slow;
@@ -181,6 +241,16 @@ export function Voice({
         return t("Gemini सेवेशी संपर्क झाला नाही. पुन्हा प्रयत्न करा.", "Could not reach Gemini. Check connection and retry.", "Gemini सेवा से संपर्क नहीं हो सका। फिर प्रयास करें।");
       if (code === "CONVERSATION_PROVIDER_ERROR")
         return t("सध्या उत्तर तयार करता आले नाही. पुन्हा प्रयत्न करा.", "Could not generate a reply right now. Please retry.", "अभी उत्तर तैयार नहीं हो सका। फिर प्रयास करें।");
+      if (code === "ROADMAP_NOT_CONFIGURED")
+        return t("सर्व्हरवर Gemini की जोडलेली नाही.", "Gemini roadmap generator is not configured on the backend.", "सर्वर पर Gemini कुंजी कॉन्फ़िगर नहीं है।");
+      if (code === "ROADMAP_AUTH_ERROR")
+        return t("Gemini ऑथेंटिकेशन अयशस्वी. सर्व्हर की तपासा.", "Gemini authentication failed. Check the backend API key.", "Gemini प्रमाणीकरण विफल रहा। सर्वर कुंजी जाँचें।");
+      if (code === "ROADMAP_QUOTA_EXCEEDED")
+        return t("Gemini मर्यादा संपली आहे. थोड्या वेळाने पुन्हा प्रयत्न करा.", "Gemini quota reached. Retry shortly.", "Gemini सीमा समाप्त हो गई है। थोड़ी देर बाद प्रयास करें।");
+      if (code === "ROADMAP_NETWORK_ERROR")
+        return t("Gemini सेवेशी संपर्क झाला नाही. पुन्हा प्रयत्न करा.", "Could not reach Gemini. Check connection and retry.", "Gemini सेवा से संपर्क नहीं हो सका। फिर प्रयास करें।");
+      if (code === "ROADMAP_PROVIDER_ERROR")
+        return t("आत्ता रोडमॅप तयार करता आला नाही. पुन्हा प्रयत्न करा.", "Could not generate roadmap right now. Please retry.", "अभी रोडमैप तैयार नहीं हो सका। फिर प्रयास करें।");
       if (code === "UNAUTHENTICATED")
         return t("सत्र संपले आहे. पुन्हा लॉगिन करा.", "Session expired. Sign in again.", "सत्र समाप्त हो गया है। फिर से साइन इन करें।");
       if (code === "MODE" || code === "TRANSCRIPT" || code === "STT_PROVIDER_ERROR" || code === "TRANSCRIPTION_UNAVAILABLE")
@@ -270,12 +340,10 @@ export function Voice({
     });
   }, [stopPlayback]);
 
-  const sendMessage = useCallback(
+  const sendTurnLocked = useCallback(
     async (rawText: string) => {
       const cleaned = rawText.trim();
-      if (!client || !cleaned || sendingRef.current) return false;
-      sendingRef.current = true;
-      setBusy(true);
+      if (!client || !cleaned) return false;
       fail("");
       setTtsError("");
       stopPlayback();
@@ -297,10 +365,70 @@ export function Voice({
           content: result.reply,
         };
         setMessages((prev) => [...prev, replyTurn]);
+        if (result.memory) {
+          setMemorySummary({
+            confirmed: Object.keys(result.memory.confirmed_fields).length,
+            proposed: Object.keys(result.memory.proposed_fields).length,
+          });
+          if (
+            typeof result.profile_revision === "number" &&
+            result.profile_revision !== profile.profile_revision
+          ) {
+            save({
+              ...profile,
+              profile_revision: result.profile_revision,
+              confirmed_fields: result.memory.confirmed_fields,
+            });
+            setRoadmap((prev) =>
+              prev && prev.profile_revision !== result.profile_revision
+                ? { ...prev, stale: true }
+                : prev,
+            );
+          }
+        }
+        if (result.assessment) {
+          setAssessment(result.assessment);
+        }
         return true;
       } catch (e) {
         setMessages((prev) => prev.filter((m) => m.id !== userId));
         setText(cleaned);
+        fail(formatError(e));
+        return false;
+      }
+    },
+    [client, formatError, lang, profile, save, stopPlayback],
+  );
+
+  const sendMessage = useCallback(
+    async (rawText: string) => {
+      const cleaned = rawText.trim();
+      if (!client || !cleaned || sendingRef.current) return false;
+      sendingRef.current = true;
+      setBusy(true);
+      try {
+        return await sendTurnLocked(cleaned);
+      } finally {
+        sendingRef.current = false;
+        setBusy(false);
+      }
+    },
+    [client, sendTurnLocked],
+  );
+
+  const handleVoiceUpload = useCallback(
+    async (uri: string, bytes: Uint8Array) => {
+      if (!client || !consent || sendingRef.current) return false;
+      // Hold one continuous lock across transcription + Gemini turn to prevent duplicate requests.
+      sendingRef.current = true;
+      stopPlayback();
+      setBusy(true);
+      fail("");
+      try {
+        const transcript = await client.transcribe(uri, lang, bytes);
+        await sendTurnLocked(transcript);
+        return true;
+      } catch (e) {
         fail(formatError(e));
         return false;
       } finally {
@@ -308,34 +436,77 @@ export function Voice({
         setBusy(false);
       }
     },
-    [client, formatError, lang, stopPlayback],
-  );
-
-  const handleVoiceUpload = useCallback(
-    async (uri: string, bytes: Uint8Array) => {
-      if (!client || !consent || sendingRef.current) return false;
-      stopPlayback();
-      setBusy(true);
-      fail("");
-      let transcript = "";
-      try {
-        transcript = await client.transcribe(uri, lang, bytes);
-      } catch (e) {
-        setBusy(false);
-        fail(formatError(e));
-        return false;
-      }
-      setBusy(false);
-      await sendMessage(transcript);
-      return true;
-    },
-    [client, consent, formatError, lang, sendMessage, stopPlayback],
+    [client, consent, formatError, lang, sendTurnLocked, stopPlayback],
   );
 
   const handleLocalAudioAction = useCallback(() => {
     stopPlayback();
     fail("");
   }, [stopPlayback]);
+
+  const runAssessment = useCallback(async () => {
+    if (!client || sendingRef.current) return;
+    sendingRef.current = true;
+    setBusy(true);
+    fail("");
+    try {
+      setAssessment(await client.assessBusiness(lang));
+    } catch (e) {
+      fail(formatError(e));
+    } finally {
+      sendingRef.current = false;
+      setBusy(false);
+    }
+  }, [client, formatError, lang]);
+
+  const runRoadmap = useCallback(async () => {
+    if (!client || !consent || sendingRef.current) return;
+    sendingRef.current = true;
+    setBusy(true);
+    fail("");
+    stopPlayback();
+    try {
+      const next = await client.generateRoadmap(lang);
+      setRoadmap(next);
+      if (!muted && next.spoken_summary) {
+        void playReply(next.spoken_summary);
+      }
+    } catch (e) {
+      fail(formatError(e));
+    } finally {
+      sendingRef.current = false;
+      setBusy(false);
+    }
+  }, [client, consent, formatError, lang, muted, playReply, stopPlayback]);
+
+  const toggleRoadmapAction = useCallback(
+    async (action: RoadmapAction) => {
+      if (!client || sendingRef.current) return;
+      const nextStatus = action.status === "completed" ? "pending" : "completed";
+      sendingRef.current = true;
+      setBusy(true);
+      fail("");
+      try {
+        setRoadmap(await client.updateRoadmapAction(action.id, nextStatus));
+      } catch (e) {
+        fail(formatError(e));
+      } finally {
+        sendingRef.current = false;
+        setBusy(false);
+      }
+    },
+    [client, formatError],
+  );
+
+  const routeLabel = (route: RoadmapAction["route"]) => {
+    if (route === "/network") return t("नेटवर्क उघडा", "Open Network", "नेटवर्क खोलें");
+    if (route === "/capital") return t("भांडवल उघडा", "Open Capital", "पूँजी खोलें");
+    if (route === "/documents") return t("कागदपत्रे उघडा", "Open My Docs", "कागज़ात खोलें");
+    return null;
+  };
+
+  const formatRupees = (paise: number | null) =>
+    typeof paise === "number" ? `₹${(paise / 100).toFixed(2)}` : t("निश्चित नाही", "Not confirmed", "पुष्ट नहीं");
 
   const activeTtsError = ttsError || playerStatus.error || "";
 
@@ -348,6 +519,15 @@ export function Voice({
           "केवल काल्पनिक जानकारी उपयोग करें। पहचान या संपर्क विवरण न दें।",
         )}
       </Text>
+      {(memorySummary.confirmed > 0 || memorySummary.proposed > 0) && (
+        <Text style={{ color: colors.muted, fontSize: 12 }}>
+          {t(
+            `जतन माहिती: ${memorySummary.confirmed} पुष्ट · ${memorySummary.proposed} पुष्टी बाकी`,
+            `Saved memory: ${memorySummary.confirmed} confirmed · ${memorySummary.proposed} to confirm`,
+            `सहेजी गई जानकारी: ${memorySummary.confirmed} पुष्ट · ${memorySummary.proposed} पुष्टि बाकी`,
+          )}
+        </Text>
+      )}
 
       <View style={{ gap: 10 }}>
         {thread.map((turn) => {
@@ -455,6 +635,232 @@ export function Voice({
           void sendMessage(text);
         }}
       />
+
+      {client && (
+        <Button
+          light
+          disabled={busy}
+          title={t("व्यवसाय तपासणी पहा", "Check business summary", "व्यवसाय जाँच देखें")}
+          onPress={() => {
+            void runAssessment();
+          }}
+        />
+      )}
+
+      {client && consent && (
+        <Button
+          light
+          disabled={busy}
+          title={
+            roadmap
+              ? t("रोडमॅप व ३ पावले पुन्हा तयार करा", "Refresh roadmap & 3 actions", "रोडमैप और 3 कदम अपडेट करें")
+              : t("रोडमॅप व ३ तात्काळ पावले तयार करा", "Generate roadmap & 3 actions", "रोडमैप और 3 कदम बनाएँ")
+          }
+          onPress={() => {
+            void runRoadmap();
+          }}
+        />
+      )}
+
+      {assessment && (
+        <View
+          style={{
+            backgroundColor: colors.background,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 14,
+            padding: 12,
+            gap: 6,
+          }}
+        >
+          <Text style={{ fontSize: 15, fontWeight: "700", color: assessment.status === "loss_making" ? colors.error : colors.heading }}>
+            {assessment.status === "profitable"
+              ? t("सकारात्मक युनिट गणित (अंदाज)", "Positive unit economics (estimate)", "सकारात्मक यूनिट गणित (अनुमान)")
+              : assessment.status === "loss_making"
+              ? t("प्रति युनिट तोटा — किंमत/खर्च तपासा", "Loss per unit — review price or cost", "प्रति यूनिट हानि — कीमत/लागत जाँचें")
+              : assessment.status === "break_even"
+              ? t("ब्रेक-इव्हन पातळी", "Break-even level", "ब्रेक-इवन स्तर")
+              : t("प्राथमिक तपासणी (अधिक माहिती हवी)", "Preliminary check (more info needed)", "प्रारंभिक जाँच (और जानकारी चाहिए)")}
+          </Text>
+          <Text style={{ fontSize: 15, color: colors.text }}>{assessment.explanation}</Text>
+          <Text style={{ fontSize: 13, color: colors.muted }}>
+            {t("किंमत", "Price", "कीमत")}: {formatRupees(assessment.unit_economics.price_paise)} ·{" "}
+            {t("खर्च", "Unit cost", "लागत")}: {formatRupees(assessment.unit_economics.unit_variable_cost_paise)} ·{" "}
+            {t("योगदान", "Contribution", "योगदान")}: {formatRupees(assessment.unit_economics.unit_contribution_paise)}
+            {assessment.unit_economics.margin_percent != null ? ` (${assessment.unit_economics.margin_percent}%)` : ""}
+          </Text>
+          {assessment.unit_economics.break_even_units != null && (
+            <Text style={{ fontSize: 13, color: colors.muted }}>
+              {t("ब्रेक-इव्हन", "Break-even", "ब्रेक-इवन")}: {assessment.unit_economics.break_even_units}{" "}
+              {t("युनिट्स/महिना", "units/month", "यूनिट/माह")}
+            </Text>
+          )}
+          <Text style={{ fontSize: 13, color: colors.muted }}>
+            {t("भांडवल", "Capital", "पूँजी")}: {formatRupees(assessment.capital.available_capital_paise)} ·{" "}
+            {t("अंदाजित तूट", "Funding gap", "पूँजी अंतर")}: {formatRupees(assessment.capital.funding_gap_paise)}
+          </Text>
+          {!!assessment.seasonal_opportunities && (
+            <Text style={{ fontSize: 13, color: colors.text }}>
+              {t("हंगामी संधी", "Seasonal note", "मौसमी अवसर")}: {assessment.seasonal_opportunities}
+            </Text>
+          )}
+          {!!assessment.support_matches.length && (
+            <Text style={{ fontSize: 12, color: colors.muted }}>
+              {t("नमुना (काल्पनिक) पुरवठादार/मार्गदर्शक", "Illustrative demo matches", "उदाहरण (काल्पनिक) संपर्क")}:{" "}
+              {assessment.support_matches.map((m) => `${m.display_name} (${m.role})`).join(", ")}
+            </Text>
+          )}
+          {!!assessment.pending_confirmation && Object.keys(assessment.pending_confirmation).length > 0 && (
+            <Text style={{ fontSize: 13, color: colors.heading }}>
+              {t("पुष्टीसाठी प्रलंबित", "Awaiting confirmation", "पुष्टि के लिए लंबित")}:{" "}
+              {Object.entries(assessment.pending_confirmation)
+                .map(([k, v]) => {
+                  const label =
+                    k === "materials_paise" ? t("साहित्य", "Materials", "सामग्री")
+                    : k === "packaging_paise" ? t("पॅकिंग", "Packaging", "पैकिंग")
+                    : k === "labor_paise" ? t("मजुरी", "Labor", "मजदूरी")
+                    : k === "other_variable_paise" ? t("इतर खर्च", "Other", "अन्य")
+                    : k === "fixed_cost_paise" ? t("स्थिर खर्च", "Fixed", "स्थिर")
+                    : k === "price_paise" ? t("किंमत", "Price", "कीमत")
+                    : k === "available_capital_paise" ? t("भांडवल", "Capital", "पूँजी")
+                    : k === "expected_units" ? t("युनिट्स/महिना", "Units/mo", "यूनिट/माह")
+                    : k;
+                  return k.endsWith("_paise") ? `${label} ₹${(v / 100).toFixed(0)}` : `${label} ${v}`;
+                })
+                .join(" · ")}
+            </Text>
+          )}
+          {!!assessment.missing_questions.length && (
+            <Text style={{ fontSize: 13, color: colors.heading }}>
+              {t("पुढील प्रश्न", "To calculate fully", "पूरी गणना के लिए")}: {assessment.missing_questions[0]}
+            </Text>
+          )}
+        </View>
+      )}
+
+      {roadmap && (
+        <View
+          style={{
+            backgroundColor: colors.background,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 14,
+            padding: 12,
+            gap: 10,
+          }}
+        >
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.heading, flex: 1 }}>
+              {t("व्यवसाय रोडमॅप व पुढची ३ पावले", "Business Roadmap & Next 3 Actions", "व्यवसाय रोडमैप और अगले 3 कदम")}
+            </Text>
+            {client && consent && (
+              <Button
+                light
+                disabled={speakingLoading}
+                title={t("ऐका", "Listen", "सुनें")}
+                onPress={() => {
+                  void playReply(roadmap.spoken_summary);
+                }}
+              />
+            )}
+          </View>
+
+          {roadmap.stale && (
+            <Text style={{ fontSize: 12, color: colors.heading }}>
+              {t(
+                "तुमची व्यवसाय माहिती बदलली आहे — नवीन रोडमॅप तयार करा.",
+                "Your profile changed since this roadmap was created — refresh to update.",
+                "आपकी जानकारी बदल गई है — अपडेट करने के लिए रोडमैप दोबारा बनाएँ।",
+              )}
+            </Text>
+          )}
+
+          <Text style={{ fontSize: 15, lineHeight: 22, color: colors.text }}>{roadmap.summary}</Text>
+
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.heading }}>
+              {t("पुढील टप्पे", "Roadmap", "आगे के चरण")}
+            </Text>
+            {roadmap.roadmap.map((step, idx) => (
+              <View
+                key={`${step.phase}-${idx}`}
+                style={{
+                  borderLeftWidth: 3,
+                  borderLeftColor: colors.primary,
+                  paddingLeft: 10,
+                  gap: 2,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.heading }}>
+                  {step.phase}: {step.title}
+                </Text>
+                <Text style={{ fontSize: 13, color: colors.muted }}>{step.goal}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.heading }}>
+              {t("आत्ताची ३ तात्काळ पावले", "3 Immediate Actions", "अभी के 3 तुरंत कदम")}
+            </Text>
+            {roadmap.actions.map((action, idx) => {
+              const done = action.status === "completed";
+              const openLabel = routeLabel(action.route);
+              return (
+                <View
+                  key={action.id}
+                  style={{
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 12,
+                    padding: 10,
+                    gap: 4,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: "700",
+                      color: done ? colors.muted : colors.heading,
+                      textDecorationLine: done ? "line-through" : "none",
+                    }}
+                  >
+                    {idx + 1}. {action.title}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: colors.text }}>{action.why}</Text>
+                  <Text style={{ fontSize: 12, color: colors.muted }}>
+                    {t("कालावधी", "Timeframe", "समयसीमा")}: {action.timeframe}
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                    <Button
+                      light
+                      disabled={busy}
+                      title={
+                        done
+                          ? t("☑ पूर्ण झाले", "☑ Done", "☑ पूरा हुआ")
+                          : t("☐ पूर्ण म्हणून चिन्हांकित करा", "☐ Mark done", "☐ पूरा चिह्नित करें")
+                      }
+                      onPress={() => {
+                        void toggleRoadmapAction(action);
+                      }}
+                    />
+                    {action.route && openLabel && (
+                      <Button
+                        light
+                        title={openLabel}
+                        onPress={() => {
+                          router.push(action.route!);
+                        }}
+                      />
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
 
       <Feedback busy={busy} error={error} />
     </Card>
