@@ -71,7 +71,7 @@ from .tts import TtsError, synthesize
 from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
-from . import capital_guide
+from . import applications, capital_guide
 from .capital_fit import Assessment, PlanEdit, assess
 from .scheme_catalog import CatalogResponse, DetailResponse, load_catalog
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
@@ -108,6 +108,7 @@ def create_app(engine):
             connection.execute(text("ALTER TABLE founder_profiles ADD COLUMN confirmed_fields JSON NOT NULL DEFAULT '{}'"))
 
     FounderTask.__table__.create(engine, checkfirst=True)
+    applications.SchemeApplication.__table__.create(engine, checkfirst=True)
     DocumentScan.__table__.create(engine, checkfirst=True)
     DocumentPack.__table__.create(engine, checkfirst=True)
     NetworkProfile.__table__.create(engine, checkfirst=True)
@@ -515,6 +516,19 @@ def create_app(engine):
     def catalog_access(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(User, login.user_id).role != "founder":
             raise HTTPException(403)
+
+    @app.get("/api/v1/capital/applications", dependencies=[Depends(catalog_access)])
+    def my_applications(response: Response, login: LoginSession = Depends(current_session),
+                        db: Session = Depends(db_session)) -> applications.Tracker:
+        response.headers["Cache-Control"] = "private, no-store"
+        return applications.tracker(db, login.user_id, catalog)
+
+    @app.post("/api/v1/capital/applications", dependencies=[Depends(catalog_access)])
+    def update_application(body: applications.Change, response: Response,
+                           login: LoginSession = Depends(current_session),
+                           db: Session = Depends(db_session)) -> applications.Tracker:
+        response.headers["Cache-Control"] = "private, no-store"
+        return applications.change(db, login.user_id, body, catalog)
 
     @app.get("/api/v1/capital/assessment", dependencies=[Depends(catalog_access)])
     def capital_assessment(response: Response, login: LoginSession = Depends(current_session),

@@ -1,3 +1,4 @@
+import { ApplicationActions, MyApplications, useApplications } from "./Applications";
 import { useFocusEffect } from "expo-router";
 import { CapitalGuide } from "./CapitalGuide";
 import { CapitalPlan, FitReasons } from "./CapitalPlan";
@@ -27,7 +28,9 @@ export default function SchemeDirectory({
   const [failed, setFailed] = useState(false);
   const [now] = useState(() => Date.now());
   const [attempt, retry] = useState(0);
-  const [personal, setPersonal] = useState(true);
+  const [tab, setTab] = useState("you");
+  const personal = tab === "you";
+  const applications = useApplications(client);
   const { profile } = useFounder();
   const [assessment, setAssessment] = useState<Assessment>();
   const [guide, guideTo] = useState<{ row: CatalogScheme; data: Assessment; explainOnly: boolean }>();
@@ -137,11 +140,20 @@ export default function SchemeDirectory({
         {t("व्यवसायासाठी निधी", "Funding for your business", "व्यवसाय के लिए पूँजी")}
       </Text>
       {choices(
-        { you: t("तुमच्यासाठी", "For you", "आपके लिए"), all: t("सर्व योजना", "All schemes", "सभी योजनाएँ") },
-        personal ? "you" : "all",
-        (key) => {
-          if (key) setPersonal(key === "you");
+        {
+          you: t("तुमच्यासाठी", "For you", "आपके लिए"),
+          all: t("सर्व योजना", "All schemes", "सभी योजनाएँ"),
+          tracking: t("माझे अर्ज", "My applications", "मेरे आवेदन"),
         },
+        tab,
+        (key) => {
+          if (key) setTab(key);
+        },
+      )}
+      {applications.failed && (
+        <Card title={t("अर्ज लोड झाले नाहीत", "Could not load applications", "आवेदन लोड नहीं हुए")}>
+          <Button light title={t("पुन्हा प्रयत्न करा", "Retry", "फिर कोशिश करें")} onPress={applications.reload} />
+        </Card>
       )}
       {failed ? (
         <Card title={t("योजना मिळाल्या नाहीत", "Could not load schemes", "योजनाएँ लोड नहीं हुईं")}>
@@ -155,6 +167,12 @@ export default function SchemeDirectory({
         </Card>
       ) : !rows ? (
         <Text>{t("योजना लोड होत आहेत…", "Loading schemes…", "योजनाएँ लोड हो रही हैं…")}</Text>
+      ) : tab === "tracking" ? (
+        !applications.data && !applications.failed ? (
+          <Text>{t("अर्ज लोड होत आहेत…", "Loading applications…", "आवेदन लोड हो रहे हैं…")}</Text>
+        ) : (
+          <MyApplications store={applications} rows={rows} browse={() => setTab("all")} />
+        )
       ) : (
         <>
           {personal ? (
@@ -290,12 +308,13 @@ export default function SchemeDirectory({
                     }
                     onPress={() => expand(open ? "" : row.id)}
                   />
+                  <ApplicationActions row={row} store={applications} details={open} />
                 </Card>
               );
             })}
         </>
       )}
-      {openTools && (
+      {tab !== "tracking" && openTools && (
         <Button
           light
           title={t("चाचणी व विस्तार गणक", "Pilot and expansion calculators", "परीक्षण और विस्तार कैलकुलेटर")}

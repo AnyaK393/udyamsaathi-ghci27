@@ -1285,6 +1285,70 @@
         ]
       }
     },
+    "/api/v1/capital/applications": {
+      "get": {
+        "summary": "My Applications",
+        "operationId": "my_applications_api_v1_capital_applications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracker"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Update Application",
+        "operationId": "update_application_api_v1_capital_applications_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracker"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/capital/assessment": {
       "get": {
         "summary": "Capital Assessment",
@@ -2506,6 +2570,45 @@
         ],
         "title": "CatalogResponse"
       },
+      "Change": {
+        "properties": {
+          "scheme_id": {
+            "type": "string",
+            "title": "Scheme Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "preparing",
+              "opened_portal",
+              "submitted",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "handoff": {
+            "type": "boolean",
+            "title": "Handoff",
+            "default": false
+          },
+          "expected_revision": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scheme_id",
+          "status",
+          "expected_revision"
+        ],
+        "title": "Change"
+      },
       "ChatMessage": {
         "properties": {
           "role": {
@@ -3695,6 +3798,59 @@
         ],
         "title": "PlanEdit"
       },
+      "Progress": {
+        "properties": {
+          "scheme_id": {
+            "type": "string",
+            "title": "Scheme Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "preparing",
+              "opened_portal",
+              "submitted",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "created_at": {
+            "type": "integer",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "integer",
+            "title": "Updated At"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheme_id",
+          "status",
+          "revision",
+          "created_at",
+          "updated_at",
+          "opened_at"
+        ],
+        "title": "Progress"
+      },
       "RoadmapAction": {
         "properties": {
           "id": {
@@ -4310,6 +4466,42 @@
           "status"
         ],
         "title": "TaskUpdate"
+      },
+      "Tracker": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "live",
+            "title": "Mode",
+            "default": "live"
+          },
+          "applications": {
+            "items": {
+              "$ref": "#/components/schemas/Progress"
+            },
+            "type": "array",
+            "title": "Applications"
+          },
+          "portals": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Portals"
+          },
+          "reviewed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Reviewed On",
+            "default": "2027-01-01"
+          }
+        },
+        "type": "object",
+        "required": [
+          "applications",
+          "portals"
+        ],
+        "title": "Tracker"
       },
       "Transcription": {
         "properties": {

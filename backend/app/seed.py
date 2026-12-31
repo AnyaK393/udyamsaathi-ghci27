@@ -14,6 +14,7 @@ from .db import (
     FounderProfile,
     FounderRoadmap,
     FounderTask,
+    SchemeApplication,
     Introduction,
     LoginSession,
     NetworkProfile,
@@ -78,6 +79,8 @@ def seed(engine, *, reset=False, network_only=False):
             if details:
                 session.merge(NetworkListing(user_id=user.id, details=details))
             if role == "founder":
+                if reset:
+                    session.execute(delete(SchemeApplication).where(SchemeApplication.founder_id == user.id))
                 session.execute(delete(FounderTask).where(FounderTask.founder_id == user.id))
                 session.execute(delete(DocumentPack).where(DocumentPack.founder_id == user.id))
                 session.execute(delete(DocumentScan).where(DocumentScan.founder_id == user.id))
@@ -91,7 +94,7 @@ def seed(engine, *, reset=False, network_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reset", action="store_true",
-                        help="Reset demo accounts and clear sessions, founder profile, tasks, and documents")
+                        help="Reset demo accounts and clear sessions, founder profile, tasks, applications, and documents")
     parser.add_argument("--network-only", action="store_true", help="Add missing directory entries without changing existing logins")
     args = parser.parse_args()
     credentials = seed(database(demo_path()), reset=args.reset, network_only=args.network_only)

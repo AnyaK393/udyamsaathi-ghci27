@@ -398,6 +398,12 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           throw Error("PROFILE");
         return next;
       },
+      applications() {
+        return request<import("./applications").Tracker>("/api/v1/capital/applications", { headers });
+      },
+      updateApplication(scheme_id: string, status: import("./applications").Status, expected_revision: number, handoff = false) {
+        return post<import("./applications").Tracker>("capital/applications", { scheme_id, status, expected_revision, handoff });
+      },
       capitalAssessment() {
         return request<import("./schemeCatalog").Assessment>("/api/v1/capital/assessment", { headers });
       },
