@@ -22,6 +22,7 @@ from .schemas import (
     FounderInfo,
     Health,
     Login,
+    Signup,
     SessionInfo,
     Transcription,
     BusinessScenario,
@@ -34,7 +35,7 @@ from .schemas import (
     IntroDecision,
     NetworkOptIn,
 )
-from .security import token_hash, valid_password
+from .security import hash_password, token_hash, valid_password
 from .voice import MAX_BODY_BYTES, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
@@ -55,8 +56,9 @@ ERRORS = {
 }
 
 
-def error_response(status):
-    code, message = ERRORS.get(status, ("REQUEST_FAILED", "The request could not be completed."))
+def error_response(status, code=None, message=None):
+    default_code, default_message = ERRORS.get(status, ("REQUEST_FAILED", "The request could not be completed."))
+    code, message = code or default_code, message or default_message
     body = ApiError(error=ErrorDetail(code=code, message=message, retryable=status == 503),
                     request_id=uuid4())
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
@@ -88,6 +90,16 @@ def create_app(engine):
                 return login
         raise HTTPException(401)
 
+    def issue_session(user: User, db: Session):
+        token = secrets.token_urlsafe(32)
+        expiry = int(time.time()) + 3600
+        db.add(LoginSession(token_hash=token_hash(token), user_id=user.id, expires_at=expiry))
+        profile = db.get(NetworkProfile, user.id)
+        db.commit()
+        return SessionInfo(access_token=token, role=user.role, full_name=profile.display_name if profile else user.username,
+                           language=profile.language if profile else 'mr',
+                           expires_at=datetime.fromtimestamp(expiry, timezone.utc))
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request: Request, exc):
         return error_response(exc.status_code)
@@ -118,13 +130,27 @@ def create_app(engine):
         user = db.scalar(select(User).where(User.username == body.username))
         if not user or not valid_password(body.password.get_secret_value(), user.password_hash):
             raise HTTPException(401)
-        token = secrets.token_urlsafe(32)
-        expiry = int(time.time()) + 3600
-        db.add(LoginSession(token_hash=token_hash(token), user_id=user.id, expires_at=expiry))
-        role = user.role
-        db.commit()
-        return SessionInfo(access_token=token, role=role,
-                           expires_at=datetime.fromtimestamp(expiry, timezone.utc))
+        return issue_session(user, db)
+
+    @app.post("/api/v1/auth/signup", response_model=SessionInfo, status_code=201,
+              responses={s: {"model": ApiError} for s in (409, 422, 503)})
+    def signup(body: Signup, db: Session = Depends(db_session)):
+        if db.scalar(select(User.id).where(User.username == body.username)):
+            return error_response(409, "USERNAME_TAKEN", "Choose another username.")
+        user = User(username=body.username, password_hash=hash_password(body.password.get_secret_value()), role=body.role)
+        try:
+            db.add(user)
+            db.flush()
+            db.add(NetworkProfile(user_id=user.id, display_name=body.full_name, role=body.role,
+                                  trade='', city=body.city, pin='', language=body.language,
+                                  tag='User', opted_in=False, blocked=False))
+            if body.role == 'founder':
+                db.add(FounderProfile(founder_id=user.id, revision=0, confirmed_fields={}))
+            db.flush()
+            return issue_session(user, db)
+        except IntegrityError:
+            db.rollback()
+            return error_response(409, "USERNAME_TAKEN", "Choose another username.")
 
     @app.delete("/api/v1/auth/session", status_code=204, responses={401: {"model": ApiError}})
     def logout(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):

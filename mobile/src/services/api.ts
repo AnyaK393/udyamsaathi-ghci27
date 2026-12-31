@@ -93,6 +93,8 @@ type Session = {
   access_token: string;
   token_type: string;
   role: string;
+  full_name: string;
+  language: "mr" | "hi" | "en";
   mode: string;
 };
 type Health = { status: string; synthetic_only: boolean };
@@ -108,7 +110,9 @@ export const fixture: Profile = {
   mode: "fixture",
 };
 
-export async function signIn(base: string, password: string, username = "sunita") {
+export type AccountRole = "founder" | "mentor" | "supplier";
+export type SignUpInput = { full_name: string; username: string; password: string; city: string; role: AccountRole; language: "mr" | "hi" | "en" };
+async function authenticate(base: string, path: "login" | "signup", credentials: { username: string; password: string } | SignUpInput, expectedRole?: AccountRole) {
   const url = new URL(base);
   if (
     url.protocol !== "https:" ||
@@ -134,7 +138,7 @@ export async function signIn(base: string, password: string, username = "sunita"
         signal: controller.signal,
       });
       if (!res.ok) {
-        if (res.status === 409) throw Error("STALE");
+        if (res.status === 409 && path !== "/api/v1/auth/signup") throw Error("STALE");
         const body: ApiError = await res.json();
         throw Error(body.error.code);
       }
@@ -156,10 +160,10 @@ export async function signIn(base: string, password: string, username = "sunita"
   const health = await request<Health>("/health");
   if (health.status !== "ready" || health.synthetic_only !== true)
     throw Error("HEALTH");
-  const session = await request<Session>("/api/v1/auth/login", {
+  const session = await request<Session>("/api/v1/auth/" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(credentials),
   });
   if (
     !session.access_token ||
@@ -189,12 +193,14 @@ export async function signIn(base: string, password: string, username = "sunita"
     return result;
   }
   try {
+    if (expectedRole && session.role !== expectedRole) throw Error("ROLE_MISMATCH");
     const profile = session.role === "founder" ? validate(
       await request<Profile>("/api/v1/founder", { headers }),
     ) : null;
     return {
       profile,
-      username,
+      username: credentials.username.trim().toLowerCase(),
+      full_name: session.full_name || credentials.username,
       role: session.role as "founder" | "mentor" | "supplier",
       logout,
       async directory() {
@@ -406,9 +412,15 @@ export async function signIn(base: string, password: string, username = "sunita"
       },
     };
   } catch (error) {
-    await logout();
+    try { await logout(); } catch { /* Preserve the original authentication error. */ }
     throw error;
   }
+}
+export function signIn(base: string, password: string, username = "sunita", expectedRole?: AccountRole) {
+  return authenticate(base, "login", { username, password }, expectedRole);
+}
+export function signUp(base: string, input: SignUpInput) {
+  return authenticate(base, "signup", input, input.role);
 }
 export type SessionClient = Awaited<ReturnType<typeof signIn>>;
 export type Fields = Record<string, string | number>;

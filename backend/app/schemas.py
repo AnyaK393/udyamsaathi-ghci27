@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt, field_validator
 
 
 class Login(BaseModel):
@@ -10,11 +10,41 @@ class Login(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: SecretStr = Field(min_length=1, max_length=128)
 
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class Signup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=80)
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z][a-zA-Z0-9_]*$")
+    password: SecretStr = Field(min_length=8, max_length=128)
+    city: str = Field(min_length=2, max_length=80)
+    role: Literal["founder", "mentor", "supplier"]
+    language: Literal["mr", "hi", "en"]
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, value: str) -> str:
+        return value.lower()
+
+    @field_validator("full_name", "city")
+    @classmethod
+    def clean_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2 or any(ord(char) < 32 for char in value):
+            raise ValueError("Enter at least two visible characters")
+        return value
+
 
 class SessionInfo(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     role: Literal["founder", "mentor", "supplier"]
+    full_name: str
+    language: Literal["mr", "hi", "en"]
     expires_at: datetime
     mode: Literal["live"] = "live"
 

@@ -17,7 +17,7 @@ export function useLabel() {
 }
 export const colors = { background: "#FAF6ED", surface: "#FFFCF6", secondary: "#EFE3CF", primary: "#914C3B", heading: "#713D32", text: "#352B25", muted: "#756354", border: "#E2D3BE", error: "#A33232" };
 export const green = colors.primary;
-export function Page({ children }: { children: ReactNode }) {
+export function Page({ children, showHeader = true }: { children: ReactNode; showHeader?: boolean }) {
   const { code, setCode } = useContext(Language);
   return (
     <SafeAreaView
@@ -29,7 +29,7 @@ export function Page({ children }: { children: ReactNode }) {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 48 }}
       >
-        <View
+        {showHeader && <View
           style={{
             flexDirection: "row",
             alignItems: "center",
@@ -43,7 +43,7 @@ export function Page({ children }: { children: ReactNode }) {
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {([['mr','मराठी'],['hi','हिन्दी'],['en','English']] as const).map(([language, label]) => <Button key={language} light={code !== language} title={label} onPress={() => setCode(language)} />)}
           </View>
-        </View>
+        </View>}
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -130,7 +130,7 @@ export function Feedback({ busy, error }: { busy: boolean; error: string }) {
           accessibilityLiveRegion="polite"
           style={{ color: green, fontSize: 16 }}
         >
-          {t("कृपया थांबा…", "Please wait…")}
+          {t("कृपया थांबा…", "Please wait…", "कृपया प्रतीक्षा करें…")}
         </Text>
       </View>
     );

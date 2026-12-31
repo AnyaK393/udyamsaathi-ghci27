@@ -1,5 +1,5 @@
 import { FounderProvider, useFounder } from "../../Founder";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs, usePathname } from "expo-router";
 import { green, useLabel } from "../../ui";
 export default function Layout() {
   return <FounderProvider><RoleTabs /></FounderProvider>;
@@ -7,7 +7,9 @@ export default function Layout() {
 function RoleTabs() {
   const t = useLabel();
   const { client } = useFounder();
+  const path = usePathname();
   const recipient = client?.role === "mentor" || client?.role === "supplier";
+  if (!client && path !== "/") return <Redirect href="/" />;
   return (
       <Tabs
         screenOptions={{
@@ -21,17 +23,17 @@ function RoleTabs() {
       >
         <Tabs.Screen
           name="index"
-          options={{ title: recipient ? t("मुख्य", "Home") : t("सहसंस्थापक", "Co-Founder") }}
+          options={{ title: recipient ? t("मुख्य", "Home", "मुख्य") : t("सहसंस्थापक", "Co-Founder", "सह-संस्थापक") }}
         />
         <Tabs.Screen
           name="network"
-          options={{ title: recipient ? t("विनंत्या", "Requests") : t("ओळखी", "Network") }}
+          options={{ title: recipient ? t("विनंत्या", "Requests", "अनुरोध") : t("ओळखी", "Network", "संपर्क"), href: client ? undefined : null }}
         />
         <Tabs.Screen
           name="capital"
-          options={{ title: recipient ? t("प्रोफाइल", "Profile") : t("भांडवल", "Capital") }}
+          options={{ title: recipient ? t("प्रोफाइल", "Profile", "प्रोफ़ाइल") : t("भांडवल", "Capital", "पूँजी"), href: client ? undefined : null }}
         />
-        <Tabs.Screen name="documents" options={{ title: t("कागदपत्रे", "My Docs"), href: recipient ? null : undefined }} />
+        <Tabs.Screen name="documents" options={{ title: t("कागदपत्रे", "My Docs", "मेरे दस्तावेज़"), href: client && !recipient ? undefined : null }} />
       </Tabs>
   );
 }
