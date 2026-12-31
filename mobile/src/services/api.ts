@@ -240,6 +240,28 @@ type ApiError = {
   request_id: string;
 };
 
+export class ApiRequestError extends Error {
+  status: number;
+  code: string;
+  detail: string;
+  constructor(code: string, status: number, detail = "") {
+    super(code);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+export function formatErrorTag(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    const parts = [error.status ? `HTTP ${error.status}` : "", error.code].filter(Boolean);
+    return error.detail ? `${parts.join(" · ")}: ${error.detail}` : parts.join(" · ");
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "NETWORK";
+}
+
 export const fixture: Profile = {
   founder_id: "369c9d0e-7ca0-4def-bd1e-b2a45d437df2",
   profile_revision: 0,
@@ -275,15 +297,26 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         signal: controller.signal,
       });
       if (!res.ok) {
-        if (res.status === 409 && path !== "/api/v1/auth/signup") throw Error("STALE");
         let code = `HTTP_${res.status}`;
+        let detail = "";
         try {
-          const body: ApiError = await res.json();
-          if (body?.error?.code) code = body.error.code;
+          const text = await res.text();
+          if (text) {
+            try {
+              const body: ApiError = JSON.parse(text);
+              if (body?.error?.code) code = body.error.code;
+              if (body?.error?.message) detail = body.error.message;
+            } catch {
+              detail = text.replace(/\s+/g, " ").trim().slice(0, 120);
+            }
+          }
         } catch {
-          /* Keep HTTP status code when response is not JSON. */
+          /* Keep HTTP status code when response body cannot be read. */
         }
-        throw Error(code);
+        if (res.status === 409 && path !== "/api/v1/auth/signup") {
+          throw new ApiRequestError("STALE", res.status, detail);
+        }
+        throw new ApiRequestError(code, res.status, detail);
       }
       if (pdf) {
         if (
@@ -353,6 +386,19 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
       full_name: session.full_name || credentials.username,
       role: session.role as "founder" | "mentor" | "supplier",
       logout,
+      capitalAssessment() {
+        return request<import("./schemeCatalog").Assessment>("/api/v1/capital/assessment", { headers });
+      },
+      async saveCapitalPlan(plan: Partial<import("./schemeCatalog").Plan>, expected_revision: number) {
+        const next = validate(await post<Profile>("capital/plan", { ...plan, expected_revision }));
+        if (next.founder_id !== profile?.founder_id || next.profile_revision !== expected_revision + 1)
+          throw Error("PROFILE");
+        return next;
+      },
+      browseSchemes() {
+        return request<{version: number; schemes: import("./schemeCatalog").CatalogScheme[]}>(
+          "/api/v1/schemes", { headers });
+      },
       async browseNetwork() {
         const result = await request<{mode:string;profiles:unknown[];directory?:unknown[];introductions_enabled?:boolean}>(
           "/api/v1/network/profiles", {headers});

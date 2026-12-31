@@ -1285,6 +1285,139 @@
         ]
       }
     },
+    "/api/v1/capital/assessment": {
+      "get": {
+        "summary": "Capital Assessment",
+        "operationId": "capital_assessment_api_v1_capital_assessment_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/capital/plan": {
+      "post": {
+        "summary": "Save Capital Plan",
+        "operationId": "save_capital_plan_api_v1_capital_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/schemes": {
+      "get": {
+        "summary": "List Schemes",
+        "operationId": "list_schemes_api_v1_schemes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/schemes/{scheme_id}": {
+      "get": {
+        "summary": "Scheme Details",
+        "operationId": "scheme_details_api_v1_schemes__scheme_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scheme_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scheme Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/schemes/match": {
       "post": {
         "summary": "Match Schemes",
@@ -1927,6 +2060,90 @@
         ],
         "title": "ApiError"
       },
+      "Assessment": {
+        "properties": {
+          "profile_revision": {
+            "type": "integer",
+            "title": "Profile Revision"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "title": "Catalog Version"
+          },
+          "rule_version": {
+            "type": "string",
+            "title": "Rule Version"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "estimated_monthly_need_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Monthly Need Paise"
+          },
+          "fixed_costs_included": {
+            "type": "boolean",
+            "title": "Fixed Costs Included"
+          },
+          "available_capital_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Capital Paise"
+          },
+          "funding_gap_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funding Gap Paise"
+          },
+          "conflicts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/Fit"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_revision",
+          "catalog_version",
+          "rule_version",
+          "plan",
+          "estimated_monthly_need_paise",
+          "fixed_costs_included",
+          "available_capital_paise",
+          "funding_gap_paise",
+          "conflicts",
+          "matches"
+        ],
+        "title": "Assessment"
+      },
       "AssessmentRequest": {
         "properties": {
           "language": {
@@ -2134,6 +2351,27 @@
         ],
         "title": "BusinessScenario"
       },
+      "CatalogResponse": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "schemes": {
+            "items": {
+              "$ref": "#/components/schemas/Scheme"
+            },
+            "type": "array",
+            "title": "Schemes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "schemes"
+        ],
+        "title": "CatalogResponse"
+      },
       "ChatMessage": {
         "properties": {
           "role": {
@@ -2158,6 +2396,55 @@
           "content"
         ],
         "title": "ChatMessage"
+      },
+      "Check": {
+        "properties": {
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "title": "Result"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "verified_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Verified On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "result",
+          "evidence",
+          "source",
+          "verified_on"
+        ],
+        "title": "Check"
       },
       "ConfirmFields": {
         "properties": {
@@ -2336,6 +2623,23 @@
         ],
         "title": "ConversationTurnResponse"
       },
+      "DetailResponse": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/Scheme"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "scheme"
+        ],
+        "title": "DetailResponse"
+      },
       "DocumentConfirm": {
         "properties": {
           "fields": {
@@ -2475,6 +2779,48 @@
           "response_text"
         ],
         "title": "Extraction"
+      },
+      "Fit": {
+        "properties": {
+          "scheme_id": {
+            "type": "string",
+            "title": "Scheme Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "potential",
+              "needs_info",
+              "not_matched"
+            ],
+            "title": "Status"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheme_id",
+          "status",
+          "checks"
+        ],
+        "title": "Fit"
       },
       "FounderInfo": {
         "properties": {
@@ -2775,12 +3121,6 @@
         "properties": {
           "display_name": {
             "type": "string",
-      "MentorEdit": {
-        "properties": {
-          "display_name": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 2,
             "title": "Display Name"
           },
           "city": {
@@ -2797,6 +3137,24 @@
             "title": "Language"
           }
         },
+        "type": "object",
+        "required": [
+          "display_name",
+          "city",
+          "language"
+        ],
+        "title": "MemorySignup"
+      },
+      "MentorEdit": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Display Name"
+          },
+          "city": {
+            "type": "string",
             "maxLength": 80,
             "minLength": 2,
             "title": "City"
@@ -2910,9 +3268,6 @@
         "required": [
           "display_name",
           "city",
-          "language"
-        ],
-        "title": "MemorySignup"
           "trade",
           "languages",
           "specialty",
@@ -2983,6 +3338,176 @@
           "allocated_savings_paise"
         ],
         "title": "PilotInput"
+      },
+      "Plan": {
+        "properties": {
+          "funding_need_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funding Need Paise"
+          },
+          "own_contribution_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Contribution Paise"
+          },
+          "business_stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "existing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Stage"
+          },
+          "capital_sector": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "manufacturing",
+                  "services",
+                  "trade",
+                  "allied",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capital Sector"
+          },
+          "business_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MH",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business State"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Plan"
+      },
+      "PlanEdit": {
+        "properties": {
+          "funding_need_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funding Need Paise"
+          },
+          "own_contribution_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Contribution Paise"
+          },
+          "business_stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "existing"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Stage"
+          },
+          "capital_sector": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "manufacturing",
+                  "services",
+                  "trade",
+                  "allied",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capital Sector"
+          },
+          "business_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MH",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business State"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision"
+        ],
+        "title": "PlanEdit"
       },
       "RoadmapAction": {
         "properties": {
@@ -3175,6 +3700,66 @@
         },
         "type": "object",
         "title": "RoadmapResponse"
+      },
+      "Scheme": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_]+$",
+            "title": "Id"
+          },
+          "benefit": {
+            "type": "string",
+            "enum": [
+              "loan",
+              "subsidy",
+              "grant"
+            ],
+            "title": "Benefit"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "MH"
+            ],
+            "title": "State"
+          },
+          "verified_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Verified On"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Translation"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Translation"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/Translation"
+          },
+          "details": {
+            "$ref": "#/components/schemas/Translation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "benefit",
+          "state",
+          "verified_on",
+          "source",
+          "name",
+          "limit",
+          "audience",
+          "details"
+        ],
+        "title": "Scheme"
       },
       "SchemeQuery": {
         "properties": {
@@ -3386,6 +3971,7 @@
           "created_at"
         ],
         "title": "StoredMessage"
+      },
       "SupplierEdit": {
         "properties": {
           "display_name": {
@@ -3587,6 +4173,32 @@
           "mode"
         ],
         "title": "Transcription"
+      },
+      "Translation": {
+        "properties": {
+          "en": {
+            "type": "string",
+            "minLength": 1,
+            "title": "En"
+          },
+          "mr": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Mr"
+          },
+          "hi": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Hi"
+          }
+        },
+        "type": "object",
+        "required": [
+          "en",
+          "mr",
+          "hi"
+        ],
+        "title": "Translation"
       },
       "ValidationError": {
         "properties": {

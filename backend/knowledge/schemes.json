@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "schemes": [
+    {
+      "id": "PMMY",
+      "benefit": "loan",
+      "state": "IN",
+      "verified_on": "2027-01-01",
+      "source": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2249942&lang=2&reg=3",
+      "name": {
+        "en": "PM MUDRA",
+        "mr": "पीएम मुद्रा",
+        "hi": "पीएम मुद्रा"
+      },
+      "limit": {
+        "en": "Shishu ≤ ₹50,000 · Kishor ≤ ₹5,00,000 · Tarun ≤ ₹10,00,000 · Tarun Plus ≤ ₹20,00,000",
+        "mr": "शिशु ≤ ₹50,000 · किशोर ≤ ₹5,00,000 · तरुण ≤ ₹10,00,000 · तरुण प्लस ≤ ₹20,00,000",
+        "hi": "शिशु ≤ ₹50,000 · किशोर ≤ ₹5,00,000 · तरुण ≤ ₹10,00,000 · तरुण प्लस ≤ ₹20,00,000"
+      },
+      "audience": {
+        "en": "Micro businesses in trade, services, manufacturing or allied agriculture.",
+        "mr": "व्यापार, सेवा, उत्पादन किंवा शेतीपूरक सूक्ष्म व्यवसाय.",
+        "hi": "व्यापार, सेवा, निर्माण या कृषि से जुड़े सूक्ष्म उद्यम।"
+      },
+      "details": {
+        "en": "Each band starts above the previous cap. Tarun Plus requires a repaid Tarun loan. Ask a participating lender about business proof and repayment terms.",
+        "mr": "प्रत्येक पुढील गट मागील मर्यादेपुढे सुरू होतो. तरुण प्लससाठी तरुण कर्ज फेडलेले हवे. बँकेत व्यवसायाचे पुरावे व परतफेडीच्या अटी विचारा.",
+        "hi": "हर अगली श्रेणी पिछली सीमा के ऊपर शुरू होती है। तरुण प्लस के लिए तरुण ऋण चुकाना ज़रूरी है। बैंक से व्यवसाय के प्रमाण और भुगतान की शर्तें पूछें।"
+      }
+    },
+    {
+      "id": "PMEGP_NEW",
+      "benefit": "subsidy",
+      "state": "IN",
+      "verified_on": "2027-01-01",
+      "source": "https://www.pib.gov.in/PressReleaseIframePage.aspx?PRID=2334411&lang=2&reg=48",
+      "name": {
+        "en": "PMEGP · New enterprise",
+        "mr": "PMEGP · नवीन उद्योग",
+        "hi": "PMEGP · नया उद्यम"
+      },
+      "limit": {
+        "en": "Project caps · Manufacturing ₹50 lakh / services ₹20 lakh",
+        "mr": "प्रकल्प मर्यादा · उत्पादन ₹50 लाख / सेवा ₹20 लाख",
+        "hi": "परियोजना सीमा · निर्माण ₹50 लाख / सेवा ₹20 लाख"
+      },
+      "audience": {
+        "en": "Bank-linked subsidy for new non-farm micro enterprises.",
+        "mr": "नवीन बिगरशेती सूक्ष्म उद्योगांसाठी बँक कर्जाशी जोडलेले अनुदान.",
+        "hi": "नए गैर-कृषि सूक्ष्म उद्यमों के लिए बैंक ऋण से जुड़ी सब्सिडी।"
+      },
+      "details": {
+        "en": "Expansion is a separate route. These caps are project costs, not payouts. Check project report requirements with KVIC before applying.",
+        "mr": "विस्तारासाठी वेगळा मार्ग आहे. मर्यादा प्रकल्प खर्चाची आहे, अनुदानाची नाही. अर्जापूर्वी KVIC कडे प्रकल्प अहवालाच्या अटी विचारा.",
+        "hi": "विस्तार का मार्ग अलग है। सीमा परियोजना लागत की है, सब्सिडी की नहीं। आवेदन से पहले KVIC से परियोजना रिपोर्ट की शर्तें पूछें।"
+      }
+    },
+    {
+      "id": "PM_SVANIDHI",
+      "benefit": "loan",
+      "state": "IN",
+      "verified_on": "2027-01-01",
+      "source": "https://www.pib.gov.in/FaqDetails.aspx?ModuleId=4&NoteId=158727&id=158727&lang=1&reg=37",
+      "name": {
+        "en": "PM SVANidhi",
+        "mr": "पीएम स्वनिधी",
+        "hi": "पीएम स्वनिधि"
+      },
+      "limit": {
+        "en": "Successive loans · ₹15,000 → ₹25,000 → ₹50,000",
+        "mr": "क्रमिक कर्जे · ₹15,000 → ₹25,000 → ₹50,000",
+        "hi": "क्रमिक ऋण · ₹15,000 → ₹25,000 → ₹50,000"
+      },
+      "audience": {
+        "en": "Working capital for street vendors.",
+        "mr": "फेरीवाल्यांसाठी खेळते भांडवल.",
+        "hi": "रेहड़ी-पटरी विक्रेताओं के लिए कार्यशील पूँजी।"
+      },
+      "details": {
+        "en": "Ask your local body for help with a vending certificate or recommendation letter. Higher loans depend on repayment.",
+        "mr": "विक्री प्रमाणपत्र किंवा शिफारस पत्रासाठी पालिकेशी संपर्क करा. पुढील कर्ज परतफेडीवर अवलंबून आहे.",
+        "hi": "विक्रय प्रमाणपत्र या सिफारिश पत्र के लिए नगर निकाय से संपर्क करें। अगला ऋण चुकौती पर निर्भर है।"
+      }
+    },
+    {
+      "id": "WEAVER_MUDRA",
+      "benefit": "subsidy",
+      "state": "IN",
+      "verified_on": "2027-01-01",
+      "source": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2244417&lang=1&reg=6",
+      "name": {
+        "en": "Weaver MUDRA",
+        "mr": "विणकर मुद्रा",
+        "hi": "बुनकर मुद्रा"
+      },
+      "limit": {
+        "en": "Margin support · 20% of loan, up to ₹25,000",
+        "mr": "मार्जिन सहाय्य · कर्जाच्या 20%, कमाल ₹25,000",
+        "hi": "मार्जिन सहायता · ऋण का 20%, अधिकतम ₹25,000"
+      },
+      "audience": {
+        "en": "Individual handloom weavers and weaving entrepreneurs.",
+        "mr": "वैयक्तिक हातमाग विणकर व विणकाम उद्योजक.",
+        "hi": "व्यक्तिगत हथकरघा बुनकर और बुनाई उद्यमी।"
+      },
+      "details": {
+        "en": "Organisations have separate limits. Confirm current availability and weaver identification requirements with the handloom office.",
+        "mr": "संस्थांसाठी वेगळी मर्यादा आहे. हातमाग कार्यालयात योजना सुरू आहे का व विणकर ओळखपत्राच्या अटी विचारा.",
+        "hi": "संस्थाओं की सीमा अलग है। हथकरघा कार्यालय से वर्तमान उपलब्धता और बुनकर पहचान की शर्तें पूछें।"
+      }
+    },
+    {
+      "id": "PM_VISHWAKARMA",
+      "benefit": "loan",
+      "state": "IN",
+      "verified_on": "2027-01-01",
+      "source": "https://www.pib.gov.in/PressNoteDetails.aspx?ModuleId=3&NoteId=159998&lang=3&reg=3",
+      "name": {
+        "en": "PM Vishwakarma",
+        "mr": "पीएम विश्वकर्मा",
+        "hi": "पीएम विश्वकर्मा"
+      },
+      "limit": {
+        "en": "Two stages · up to ₹1 lakh + ₹2 lakh",
+        "mr": "दोन टप्पे · कमाल ₹1 लाख + ₹2 लाख",
+        "hi": "दो चरण · अधिकतम ₹1 लाख + ₹2 लाख"
+      },
+      "audience": {
+        "en": "Artisans in 18 recognised traditional trades.",
+        "mr": "18 मान्यताप्राप्त पारंपरिक व्यवसायांतील कारागीर.",
+        "hi": "18 मान्य पारंपरिक व्यवसायों के कारीगर।"
+      },
+      "details": {
+        "en": "Registration target reached. Ask a Common Service Centre about intake, required ID and prior loan restrictions. The second loan is conditional.",
+        "mr": "नोंदणीचे उद्दिष्ट पूर्ण झाले आहे. नवीन नोंदणी, ओळखपत्र व पूर्वीच्या कर्जाच्या अटी सेवा केंद्रात विचारा. दुसरे कर्ज अटींवर मिळते.",
+        "hi": "पंजीकरण लक्ष्य पूरा हुआ। नए पंजीकरण, पहचान पत्र और पुराने ऋण की शर्तें जन सेवा केंद्र से पूछें। दूसरा ऋण सशर्त है।"
+      }
+    },
+    {
+      "id": "MH_LIDCOM",
+      "benefit": "subsidy",
+      "state": "MH",
+      "verified_on": "2027-01-01",
+      "source": "https://lidcom.maharashtra.gov.in/en/scheme/50-subsidy-scheme/",
+      "name": {
+        "en": "LIDCOM · 50% subsidy",
+        "mr": "लिडकॉम · 50% अनुदान",
+        "hi": "लिडकॉम · 50% सब्सिडी"
+      },
+      "limit": {
+        "en": "Subsidy ≤ ₹10,000 · loan ≤ ₹50,000",
+        "mr": "अनुदान ≤ ₹10,000 · कर्ज ≤ ₹50,000",
+        "hi": "सब्सिडी ≤ ₹10,000 · ऋण ≤ ₹50,000"
+      },
+      "audience": {
+        "en": "For the Scheduled Caste Charmakar community in Maharashtra.",
+        "mr": "महाराष्ट्रातील अनुसूचित जातीच्या चर्मकार समाजासाठी.",
+        "hi": "महाराष्ट्र में अनुसूचित जाति के चर्मकार समुदाय के लिए।"
+      },
+      "details": {
+        "en": "Bank interest applies. Check intake and certificate requirements with the district LIDCOM office.",
+        "mr": "बँकेचे व्याज लागू आहे. अर्ज व प्रमाणपत्रांच्या अटी जिल्हा लिडकॉम कार्यालयात विचारा.",
+        "hi": "बैंक ब्याज लागू है। आवेदन और प्रमाणपत्र की शर्तें ज़िला लिडकॉम कार्यालय से पूछें।"
+      }
+    }
+  ]
+}

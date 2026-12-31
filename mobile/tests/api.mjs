@@ -176,3 +176,19 @@ test('reject stale profile, changed scans and non-PDF bytes',async t=>{
  const client=await signIn(base,'demo')
  for(const code of [/STALE/,/STALE/,/PDF/])await assert.rejects(client.readinessPack(founder.profile_revision),code)
 })
+
+test('capital plan uses session and revision and rejects wrong account and stale writes', async t => {
+ const plan={funding_need_paise:3000000,own_contribution_paise:1000000}
+ const updated={...founder,profile_revision:1,confirmed_fields:plan}
+ const calls=mock(t,health,login,founder,{profile_revision:0},updated,
+    {...updated,founder_id:'other'},new Response(null,{status:409}))
+ const client=await signIn(base,'demo')
+ await client.capitalAssessment()
+ assert.deepEqual(await client.saveCapitalPlan(plan,0),updated)
+ assert.equal(calls[3][0],base+'/api/v1/capital/assessment')
+ assert.equal(calls[4][0],base+'/api/v1/capital/plan')
+ assert.deepEqual(JSON.parse(calls[4][1].body),{...plan,expected_revision:0})
+ for(const [,init] of calls.slice(3)) assert.equal(init.headers.Authorization,'Bearer sample')
+ await assert.rejects(client.saveCapitalPlan(plan,0),/PROFILE/)
+ await assert.rejects(client.saveCapitalPlan(plan,0),{code:'STALE'})
+})
