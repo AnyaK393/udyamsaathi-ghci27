@@ -116,3 +116,41 @@ export function readAssessment(data: Assessment, rows: CatalogScheme[], minimumR
   }
   return data;
 }
+
+export const sensitiveRules = new Set([
+  "tarun_repaid",
+  "adult",
+  "family_slot",
+  "credit_history_ok",
+  "community_confirmed",
+  "no_govt_family",
+]);
+export const planQuestions = [
+  "business_stage",
+  "business_state",
+  "capital_sector",
+  "funding_need_paise",
+  "own_contribution_paise",
+];
+export function missingQuestions(data: Assessment, fit: Fit) {
+  if (fit.status === "not_matched") return [];
+  const questions = new Set<string>();
+  for (const { rule, result } of fit.checks) {
+    if (result !== "unknown" || rule === "review") continue;
+    if (rule === "activity" || rule === "project_cost") {
+      if (!data.plan.capital_sector) questions.add("capital_sector");
+      if (rule === "project_cost" && data.plan.funding_need_paise === null) questions.add("funding_need_paise");
+    } else if (rule === "mudra_limit") {
+      if (data.funding_gap_paise === null) {
+        if (data.plan.funding_need_paise === null && data.estimated_monthly_need_paise === null)
+          questions.add("funding_need_paise");
+        if (data.plan.own_contribution_paise === null && data.available_capital_paise === null)
+          questions.add("own_contribution_paise");
+      }
+    } else
+      questions.add(
+        rule === "new_unit" ? "business_stage" : rule === "maharashtra" ? "business_state" : rule,
+      );
+  }
+  return [...questions];
+}

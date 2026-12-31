@@ -71,6 +71,7 @@ from .tts import TtsError, synthesize
 from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
+from . import capital_guide
 from .capital_fit import Assessment, PlanEdit, assess
 from .scheme_catalog import CatalogResponse, DetailResponse, load_catalog
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
@@ -523,7 +524,24 @@ def create_app(engine):
             raise HTTPException(403)
         response.headers["Cache-Control"] = "private, no-store"
         confirmed = serialize_memory(db, login.user_id)["confirmed_fields"]
+        confirmed.update(capital_guide.answers(db, login.user_id))
         return assess(profile, confirmed, catalog_version, catalog)
+
+    @app.post("/api/v1/capital/answer", dependencies=[Depends(catalog_access)])
+    def answer_capital(body: capital_guide.Answer, response: Response,
+                       login: LoginSession = Depends(current_session), db: Session = Depends(db_session)) -> FounderInfo:
+        assessment = capital_assessment(response, login, db)
+        revision = capital_guide.save_answer(db, login.user_id, body, assessment)
+        return FounderInfo(founder_id=login.user_id, profile_revision=revision,
+                           confirmed_fields=db.get(FounderProfile, login.user_id).confirmed_fields)
+
+    @app.post("/api/v1/capital/explain", dependencies=[Depends(catalog_access)])
+    def explain_capital(body: capital_guide.Explain, response: Response,
+                        login: LoginSession = Depends(current_session),
+                        db: Session = Depends(db_session)) -> capital_guide.Explanation:
+        fit = body.fit(capital_assessment(response, login, db))
+        db.rollback()
+        return capital_guide.explain(fit, body.language)
 
     @app.post("/api/v1/capital/plan", dependencies=[Depends(catalog_access)])
     def save_capital_plan(body: PlanEdit, login: LoginSession = Depends(current_session),

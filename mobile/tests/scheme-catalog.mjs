@@ -1,13 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { readCatalog, filterSchemes, readAssessment } from "../src/services/schemeCatalog.ts";
+import {
+  readCatalog,
+  filterSchemes,
+  readAssessment,
+  missingQuestions,
+  sensitiveRules,
+} from "../src/services/schemeCatalog.ts";
 
 const data = JSON.parse(readFileSync(new URL("../../backend/knowledge/schemes.json", import.meta.url)));
 const rows = readCatalog(data);
 test("catalog filters intersect independently of multilingual search", () => {
-  const ids = (q = "", benefit = "", state = "") =>
-    filterSchemes(rows, q, benefit, state).map((r) => r.id);
+  const ids = (q = "", benefit = "", state = "") => filterSchemes(rows, q, benefit, state).map((r) => r.id);
   assert.deepEqual(ids(" MUDRA "), ["PMMY", "WEAVER_MUDRA"]);
   assert.deepEqual(ids("मुद्रा", "loan", "IN"), ["PMMY"]);
   assert.deepEqual(ids("mudra", "subsidy"), ["WEAVER_MUDRA"]);
@@ -53,4 +58,30 @@ test("only accept current, sourced results tied to this catalog", () => {
     assert.throws(() => readAssessment({ ...assessment, ...patch }, rows));
   assessment.matches[0].checks[0].source = "https://invalid.example/";
   assert.throws(() => readAssessment(assessment, rows));
+});
+
+test("guided questions only ask for missing applicable facts", () => {
+  const data = {
+    plan: { funding_need_paise: null, own_contribution_paise: null },
+    estimated_monthly_need_paise: null,
+    available_capital_paise: 10000,
+    funding_gap_paise: null,
+  };
+  const fit = {
+    status: "needs_info",
+    checks: ["activity", "mudra_limit", "review"].map((rule) => ({ rule, result: "unknown" })),
+  };
+  assert.deepEqual(missingQuestions(data, fit), ["capital_sector", "funding_need_paise"]);
+  data.plan.capital_sector = "services";
+  data.estimated_monthly_need_paise = 12000;
+  assert.deepEqual(missingQuestions(data, fit), []);
+  fit.checks = [
+    { rule: "street_vendor", result: "pass" },
+    { rule: "vendor_proof", result: "unknown" },
+  ];
+  assert.deepEqual(missingQuestions(data, fit), ["vendor_proof"]);
+  assert.deepEqual(missingQuestions(data, { ...fit, status: "not_matched" }), []);
+  assert.ok(sensitiveRules.has("community_confirmed"));
+  data.plan.funding_need_paise = 0;
+  assert.deepEqual(missingQuestions(data, { checks: [{ rule: "project_cost", result: "unknown" }] }), []);
 });

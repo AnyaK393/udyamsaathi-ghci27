@@ -192,3 +192,14 @@ test('capital plan uses session and revision and rejects wrong account and stale
  await assert.rejects(client.saveCapitalPlan(plan,0),/PROFILE/)
  await assert.rejects(client.saveCapitalPlan(plan,0),{code:'STALE'})
 })
+
+test('guided answer and explanation send minimal scoped data',async t=>{
+ const updated={...founder,profile_revision:1}
+ const calls=mock(t,health,login,founder,updated,{text:'demo',provider:'local'})
+ const client=await signIn(base,'demo')
+ await client.answerFit('WEAVER_MUDRA','handloom_weaver',false,false,0)
+ await client.explainFit('WEAVER_MUDRA',1,'hi')
+ assert.deepEqual(JSON.parse(calls[3][1].body),{scheme_id:'WEAVER_MUDRA',rule:'handloom_weaver',answer:false,confirmed:true,consent:false,expected_revision:0})
+ assert.deepEqual(JSON.parse(calls[4][1].body),{scheme_id:'WEAVER_MUDRA',expected_revision:1,language:'hi'})
+ for(const [,init] of calls.slice(3)) assert.equal(init.headers.Authorization,'Bearer sample')
+})

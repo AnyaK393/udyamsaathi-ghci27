@@ -1,4 +1,5 @@
 import { useFocusEffect } from "expo-router";
+import { CapitalGuide } from "./CapitalGuide";
 import { CapitalPlan, FitReasons } from "./CapitalPlan";
 import { useFounder } from "./Founder";
 import { useCallback, useContext, useEffect, useState } from "react";
@@ -29,6 +30,7 @@ export default function SchemeDirectory({
   const [personal, setPersonal] = useState(true);
   const { profile } = useFounder();
   const [assessment, setAssessment] = useState<Assessment>();
+  const [guide, guideTo] = useState<{ row: CatalogScheme; data: Assessment; explainOnly: boolean }>();
   const [fitFailed, setFitFailed] = useState(false);
   const minimumRevision = profile?.profile_revision ?? 0;
   function refresh() {
@@ -50,7 +52,10 @@ export default function SchemeDirectory({
           if (active) setAssessment(data);
         })
         .catch(() => {
-          if (active) setFitFailed(true);
+          if (active) {
+            setFitFailed(true);
+            guideTo(undefined);
+          }
         });
       return () => {
         active = false;
@@ -104,9 +109,7 @@ export default function SchemeDirectory({
             onPress={() => select(key === selected ? "" : key)}
             style={[styles.chip, key === selected && { backgroundColor: colors.primary }]}
           >
-            <Text
-              style={{ color: key === selected ? colors.surface : colors.heading, fontWeight: "600" }}
-            >
+            <Text style={{ color: key === selected ? colors.surface : colors.heading, fontWeight: "600" }}>
               {label}
             </Text>
           </Pressable>
@@ -117,6 +120,19 @@ export default function SchemeDirectory({
 
   return (
     <Page>
+      {guide && (
+        <CapitalGuide
+          client={client}
+          row={guide.row}
+          data={assessment ?? guide.data}
+          loading={!assessment || assessment.profile_revision < minimumRevision}
+          explainOnly={guide.explainOnly}
+          close={() => {
+            guideTo(undefined);
+            refresh();
+          }}
+        />
+      )}
       <Text style={styles.title}>
         {t("व्यवसायासाठी निधी", "Funding for your business", "व्यवसाय के लिए पूँजी")}
       </Text>
@@ -173,9 +189,7 @@ export default function SchemeDirectory({
               />
               <Text style={styles.caption}>{t("लाभ प्रकार", "Benefit", "लाभ का प्रकार")}</Text>
               {choices(benefits, benefit, setBenefit)}
-              <Text style={styles.caption}>
-                {t("योजनेची व्याप्ती", "Scheme coverage", "योजना का क्षेत्र")}
-              </Text>
+              <Text style={styles.caption}>{t("योजनेची व्याप्ती", "Scheme coverage", "योजना का क्षेत्र")}</Text>
               {choices(areas, state, setState)}
               <View style={[styles.row, { justifyContent: "space-between", alignItems: "center" }]}>
                 <Text style={styles.caption}>
@@ -214,7 +228,24 @@ export default function SchemeDirectory({
                   </Text>
                   <Text>{row.audience[code]}</Text>
                   {fit ? (
-                    <FitReasons fit={fit} open={open} />
+                    <>
+                      <FitReasons fit={fit} open={open} />
+                      {assessment && (
+                        <View style={{ gap: 8 }}>
+                          {fit.status === "needs_info" && (
+                            <Button
+                              title={t("पात्रता तपासा", "Check eligibility", "पात्रता जाँचें")}
+                              onPress={() => guideTo({ row, data: assessment, explainOnly: false })}
+                            />
+                          )}
+                          <Button
+                            light
+                            title={t("कारण व उत्तरे", "Why? / Review answers", "कारण और उत्तर")}
+                            onPress={() => guideTo({ row, data: assessment, explainOnly: true })}
+                          />
+                        </View>
+                      )}
+                    </>
                   ) : (
                     <Text style={styles.caption}>
                       {age > 180 || age < -1

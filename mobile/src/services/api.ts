@@ -386,6 +386,18 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
       full_name: session.full_name || credentials.username,
       role: session.role as "founder" | "mentor" | "supplier",
       logout,
+      explainFit(scheme_id: string, expected_revision: number, language: "mr"|"hi"|"en") {
+        return request<{text: string; provider: "gemini"|"local"}>("/api/v1/capital/explain", {
+          method: "POST", headers: {...headers, "Content-Type":"application/json"},
+          body: JSON.stringify({scheme_id, expected_revision, language}),
+        });
+      },
+      async answerFit(scheme_id: string, rule: string, answer: boolean|null, consent: boolean, expected_revision: number) {
+        const next = validate(await post<Profile>("capital/answer", {scheme_id, rule, answer, consent, confirmed:true, expected_revision}));
+        if (next.founder_id !== profile?.founder_id || next.profile_revision !== expected_revision + 1)
+          throw Error("PROFILE");
+        return next;
+      },
       capitalAssessment() {
         return request<import("./schemeCatalog").Assessment>("/api/v1/capital/assessment", { headers });
       },

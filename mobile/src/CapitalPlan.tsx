@@ -261,6 +261,7 @@ export function FitReasons({ fit, open }: { fit: Fit; open: boolean }) {
     adult: t("वय 18 किंवा अधिक", "Age 18 or older", "उम्र 18 या अधिक"),
     traditional_artisan: t("मान्य पारंपरिक व्यवसाय", "Recognised traditional trade", "मान्य पारंपरिक व्यवसाय"),
     self_employed: t("स्वयंरोजगार", "Self-employment", "स्वरोज़गार"),
+    family_slot: t("कुटुंबातून एक लाभार्थी", "One beneficiary per family", "परिवार में एक लाभार्थी"),
     no_govt_family: t("सरकारी सेवेचे निर्बंध", "Government service restrictions", "सरकारी सेवा प्रतिबंध"),
     credit_history_ok: t("पूर्वीच्या कर्जाच्या अटी", "Prior credit conditions", "पिछले ऋण की शर्तें"),
     tarun_repaid: t("तरुण कर्जाची परतफेड", "Prior Tarun repayment", "तरुण ऋण की चुकौती"),

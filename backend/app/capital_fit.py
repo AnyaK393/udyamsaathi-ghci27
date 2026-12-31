@@ -10,7 +10,7 @@ from .business import analyze
 from .capital import MAX_SAFE, RULES
 from .scheme_catalog import Scheme
 
-RULE_VERSION = '2027-01-01.1'
+RULE_VERSION = '2027-01-01.2'
 Sector = Literal['manufacturing', 'services', 'trade', 'allied', 'other']
 Stage = Literal['new', 'existing']
 Region = Literal['MH', 'other']
@@ -126,13 +126,16 @@ def assess(profile, confirmed, version, catalog: dict[str, Scheme]):
             requirement('street_vendor')
             proofs = [facts.get(k) for k in ('vending_certificate', 'recommendation_letter')]
             proof = 1 if any(p is True for p in proofs) else 0 if all(p is False for p in proofs) else None
-            check('vendor_proof', proof, proof == 1)
+            if proof is None:
+                requirement('vendor_proof')
+            else:
+                check('vendor_proof', proof, proof == 1)
             score += int(sector == 'trade')
         elif scheme.id == 'WEAVER_MUDRA':
             requirement('handloom_weaver')
             score += int(sector == 'manufacturing')
         elif scheme.id == 'PM_VISHWAKARMA':
-            for key in ('adult', 'traditional_artisan', 'self_employed', 'no_govt_family', 'credit_history_ok'):
+            for key in ('adult', 'traditional_artisan', 'self_employed', 'no_govt_family', 'family_slot', 'credit_history_ok'):
                 requirement(key)
         elif scheme.id == 'MH_LIDCOM':
             requirement('community_confirmed')
