@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import RecipientProfile from "../../RecipientProfile";
+import { useState } from "react";
 import { Text, TextInput, Linking, View } from "react-native";
 import { Page, Card, Button, Feedback, useLabel, green } from "../../ui";
 import { useFounder } from "../../Founder";
@@ -52,7 +53,7 @@ function defaults(f: Profile["confirmed_fields"]) {
 export default function Capital() {
   const { profile, client } = useFounder();
   const t = useLabel();
-  if (client && client.role !== "founder") return <RecipientProfile client={client} />;
+  if (client && client.role !== "founder") return <RecipientProfile key={client.username} client={client} />;
   if (!profile || (!client && profile.mode === "live"))
     return (
       <Page>
@@ -70,25 +71,6 @@ export default function Capital() {
       client={client}
     />
   );
-}
-function RecipientProfile({ client }: { client: SessionClient }) {
-  const t = useLabel();
-  const [person, setPerson] = useState<Awaited<ReturnType<SessionClient["myNetworkProfile"]>> | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { let active = true; client.myNetworkProfile().then(p => { if (active) setPerson(p); }).catch(() => { if (active) setError(t("प्रोफाइल मिळाले नाही.", "Could not load profile.")); }); return () => { active = false; }; }, [client, t]);
-  return <Page><Card title={t("माझे प्रोफाइल", "My profile")}>
-    {person && <><Text>{person.display_name} · {person.role}</Text><Text>{person.trade} · {person.city} · {person.language}</Text>
-      <Text>{person.opted_in ? t("ओळखींसाठी उपलब्ध", "Available for introductions") : t("ओळखी थांबवल्या", "Introductions paused")}</Text>
-      <Button disabled={busy} title={person.opted_in ? t("ओळखी थांबवा", "Pause introductions") : t("ओळखी सुरू करा", "Enable introductions")} onPress={async () => {
-        setBusy(true); setError("");
-        try { await client.setOptIn(!person.opted_in); setPerson({ ...person, opted_in: !person.opted_in }); }
-        catch { setError(t("बदल जतन झाला नाही.", "Could not save change.")); }
-        finally { setBusy(false); }
-      }} />
-    </>}
-    <Feedback busy={busy} error={error} />
-  </Card></Page>;
 }
 function Scenarios({
   profile,

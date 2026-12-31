@@ -54,10 +54,10 @@ export default function Home() {
       <Text style={{ color: green, fontWeight: "700" }}>
         {t("थेट चाचणी", "Live check", "लाइव परीक्षण")}
       </Text>
-      <Card title={client.full_name}>
+      <Card title={recipientSummary?.name || client.full_name}>
         <Text>{client.role === "mentor" ? t("मार्गदर्शक", "Mentor", "मार्गदर्शक") : client.role === "supplier" ? t("पुरवठादार", "Supplier", "आपूर्तिकर्ता") : t("संस्थापक", "Founder", "संस्थापक")}</Text>
         {client.role !== "founder" && <Text>{t("नवीन विनंत्या आणि स्वीकारलेल्या ओळखी विनंत्या टॅबमध्ये पहा.", "Open Requests to review incoming and accepted introductions.", "नए अनुरोध और स्वीकृत संपर्क देखने के लिए अनुरोध खोलें।")}</Text>}
-        {recipientSummary && <Text>{recipientSummary.name} · {recipientSummary.trade}{"\n"}{t("नवीन विनंत्या", "Pending requests", "लंबित अनुरोध")}: {recipientSummary.pending} · {t("स्वीकारलेल्या ओळखी", "Accepted introductions", "स्वीकृत संपर्क")}: {recipientSummary.accepted}</Text>}
+        {recipientSummary && <Text>{recipientSummary.trade}{"\n"}{t("नवीन विनंत्या", "Pending requests", "लंबित अनुरोध")}: {recipientSummary.pending} · {t("स्वीकारलेल्या ओळखी", "Accepted introductions", "स्वीकृत संपर्क")}: {recipientSummary.accepted}</Text>}
         {profile && (
           <>
             <Text>
@@ -122,6 +122,7 @@ export default function Home() {
         title={t("ओळखी पहा", "Open Network", "संपर्क खोलें")}
         onPress={() => router.push("/network")}
       />}
+      {client.role !== "founder" && <Button light title={t("प्रोफाइल बदला", "Edit profile", "प्रोफ़ाइल बदलें")} onPress={() => router.push("/capital")} />}
       {client.role !== "founder" && <Button title={t("विनंत्या पहा", "Open requests", "अनुरोध खोलें")} onPress={() => router.push("/network")} />}
       <Feedback busy={false} error={error} />
     </Page>

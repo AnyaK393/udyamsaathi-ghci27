@@ -286,6 +286,7 @@ class IntroRequest(BaseModel):
     recipient_id: UUID
     purpose: Literal["packaging_quote", "supply_inquiry", "mentor_guidance"]
     consent_to_share_contact_on_accept: Literal[True]
+    message: str | None = Field(default=None, max_length=300)
 
 
 class IntroDecision(BaseModel):
@@ -297,3 +298,35 @@ class IntroDecision(BaseModel):
 class NetworkOptIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     opted_in: bool
+
+
+Industry = Literal['food', 'packaging', 'clothing', 'farm', 'beauty', 'services', 'retail',
+                   'craft', 'logistics', 'business']
+
+
+class ListingEdit(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    display_name: str = Field(min_length=2, max_length=80)
+    city: str = Field(min_length=2, max_length=80)
+    trade: str = Field(min_length=2, max_length=80)
+    languages: list[Literal['mr','hi','en','gu','kn']] = Field(min_length=1, max_length=5)
+    specialty: dict[Literal['mr','en','hi'], str] = Field(min_length=1, max_length=3)
+
+
+class MentorEdit(ListingEdit):
+    role: Literal['mentor']
+    industries: list[Industry] = Field(min_length=1, max_length=10)
+    background: dict[Literal['mr','en','hi'], str] = Field(min_length=1, max_length=3)
+    years: StrictInt = Field(ge=0, le=80)
+    guidance: Literal['voice','whatsapp']
+    availability: Literal['weekdays','weekends','evenings']
+
+
+class SupplierEdit(ListingEdit):
+    role: Literal['supplier']
+    industry: Industry
+    price: float = Field(strict=True, gt=0, le=10000000, allow_inf_nan=False)
+    minimum: StrictInt = Field(ge=1, le=1000000)
+    unit: Literal['piece','kg','litre','parcel','metre','set','session']
+    delivery: Literal['delivery','pickup','both','remote']
+    small_order: Literal[True, False]

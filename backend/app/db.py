@@ -102,6 +102,7 @@ class Introduction(Base):
     sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     purpose: Mapped[str]
+    message: Mapped[str | None]
     consent_version: Mapped[str]
     status: Mapped[str] = mapped_column(default="PENDING")
     sender_consent_at: Mapped[int]
@@ -153,3 +154,5 @@ class FounderRoadmap(Base):
     roadmap_json: Mapped[list] = mapped_column(JSON, default=list)
     actions_json: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[int]
+active_intro_pair = Index("uq_active_intro_pair", Introduction.sender_id, Introduction.recipient_id,
+                          unique=True, sqlite_where=text("status IN ('PENDING','ACCEPTED')"))

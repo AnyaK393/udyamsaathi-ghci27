@@ -1,3 +1,4 @@
+from typing import Literal
 import secrets
 import time
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ from .db import (
     database,
     demo_path,
 )
+from .db import active_intro_pair, DocumentPack, DocumentScan, FounderProfile, FounderTask, Introduction, NetworkProfile, Notification, LoginSession, User, database, demo_path
 from .schemas import (
     ApiError,
     AssessmentRequest,
@@ -58,7 +60,7 @@ from .schemas import (
     DocumentConfirm,
     IntroRequest,
     IntroDecision,
-    NetworkOptIn,
+    NetworkOptIn, MentorEdit, SupplierEdit,
 )
 from .security import hash_password, token_hash, valid_password
 from .assessment import build_assessment
@@ -70,7 +72,8 @@ from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, 
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
 from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
-from .network import CONSENT_VERSION, allowed_match, relevant_match, handoff_url, phone_for, public_intro, visible_profile
+from .network_catalog import NetworkListing
+from .network import CONSENT_VERSION, allowed_match, relevant_match, handoff_url, phone_for, public_intro, public_text, visible_profile, listing_details
 
 bearer = HTTPBearer(auto_error=False)
 ERRORS = {
@@ -105,7 +108,12 @@ def create_app(engine):
     DocumentScan.__table__.create(engine, checkfirst=True)
     DocumentPack.__table__.create(engine, checkfirst=True)
     NetworkProfile.__table__.create(engine, checkfirst=True)
+    NetworkListing.__table__.create(engine, checkfirst=True)
     Introduction.__table__.create(engine, checkfirst=True)
+    with engine.begin() as connection:
+        if 'message' not in {column['name'] for column in inspect(connection).get_columns('introductions')}:
+            connection.execute(text("ALTER TABLE introductions ADD COLUMN message VARCHAR"))
+        active_intro_pair.create(connection, checkfirst=True)
     Notification.__table__.create(engine, checkfirst=True)
     ConversationTurn.__table__.create(engine, checkfirst=True)
     FounderMemoryField.__table__.create(engine, checkfirst=True)
@@ -588,48 +596,99 @@ def create_app(engine):
                         headers={'Content-Disposition': 'attachment; filename="founder-readiness-pack.pdf"',
                                  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
+    def network_write(db):
+        # Serialize the eligibility, quota and state checks with the SQLite write.
+        connection = db.connection()
+        if not connection.connection.driver_connection.in_transaction:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+    def network_actor(db, user_id, roles):
+        profile = db.get(NetworkProfile, user_id)
+        account = db.get(User, user_id)
+        if (not profile or not account or account.role not in roles or profile.role != account.role
+                or profile.blocked):
+            raise HTTPException(403)
+        return profile
+
     def active_intro(db, intro_id, user_id):
         intro = db.get(Introduction, intro_id)
         if intro is None or user_id not in (intro.sender_id, intro.recipient_id):
             raise HTTPException(404)
         if intro.status == 'PENDING' and intro.expires_at <= int(time.time()):
-            intro.status = 'EXPIRED'
-            intro.updated_at = int(time.time())
+            now = int(time.time())
+            db.execute(update(Introduction).where(Introduction.id == intro_id,
+                       Introduction.status == 'PENDING', Introduction.expires_at <= now)
+                       .values(status='EXPIRED', updated_at=now))
             db.commit()
+            db.refresh(intro)
         return intro
 
-    def may_handoff(db, intro):
-        if intro.status != 'ACCEPTED' or not intro.recipient_consent_at:
-            return False
+    def handoff_mode(db, intro):
+        if (intro.status != 'ACCEPTED' or not intro.sender_consent_at
+                or not intro.recipient_consent_at or intro.consent_version != CONSENT_VERSION):
+            return None
         sender = db.get(NetworkProfile, intro.sender_id)
         recipient = db.get(NetworkProfile, intro.recipient_id)
-        return bool(sender and recipient and sender.opted_in and recipient.opted_in
-                    and not sender.blocked and not recipient.blocked
-                    and phone_for(db.get(User, intro.sender_id)) and phone_for(db.get(User, intro.recipient_id)))
+        if (not sender or not recipient or not sender.opted_in or not recipient.opted_in
+                or sender.blocked or recipient.blocked or sender.role != 'founder'
+                or recipient.role not in ('supplier', 'mentor')):
+            return None
+        if sender.tag != 'Demo' or recipient.tag != 'Demo':
+            return 'simulated'
+        first = phone_for(db.get(User, intro.sender_id))
+        second = phone_for(db.get(User, intro.recipient_id))
+        return 'live' if first and second and first != second else 'simulated'
 
     @app.get("/api/v1/network/profiles")
     def network_profiles(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
-        founder = db.get(NetworkProfile, login.user_id)
-        if founder is None or founder.role != 'founder':
-            raise HTTPException(403)
+        founder = network_actor(db, login.user_id, ('founder',))
         profile = db.get(FounderProfile, login.user_id)
         facts = (profile.confirmed_fields or {}) if profile else {}
         idea = facts.get('business_type') or facts.get('product')
-        rows = db.scalars(select(NetworkProfile)).all()
-        return {"mode": "live", "profiles": [{**visible_profile(row), "match_reason": "Relevant expertise" if row.role == 'mentor' else "Relevant product in your city"} for row in rows if relevant_match(founder, row, idea)]}
+        rows = db.execute(select(NetworkProfile, NetworkListing.details)
+                          .join(User, (User.id == NetworkProfile.user_id) & (User.role == NetworkProfile.role))
+                          .outerjoin(NetworkListing, NetworkListing.user_id == NetworkProfile.user_id)
+                          .where(NetworkProfile.role.in_(('mentor', 'supplier')), NetworkProfile.opted_in,
+                                 ~NetworkProfile.blocked, NetworkProfile.user_id != login.user_id)
+                          .order_by(NetworkProfile.display_name, NetworkProfile.user_id))
+        directory, matches = [], []
+        for row, details in rows:
+            public = visible_profile(row)
+            if relevant_match(founder, row, idea):
+                matches.append({**public, "match_reason": "Relevant expertise" if row.role == 'mentor'
+                                else "Relevant product in your city"})
+            directory.append({**public, "details": details, "opted_in": True})
+        return {"mode": "live", "profiles": matches, "directory": directory,
+                "introductions_enabled": founder.opted_in and not founder.blocked}
 
     @app.get("/api/v1/network/me")
     def my_network_profile(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         profile = db.get(NetworkProfile, login.user_id)
         if profile is None:
             raise HTTPException(404)
-        return {"mode": "live", **visible_profile(profile), "opted_in": profile.opted_in}
+        listing = db.get(NetworkListing, login.user_id)
+        return {"mode": "live", **visible_profile(profile), "opted_in": profile.opted_in,
+                "details": listing.details if listing else None}
+
+    @app.put("/api/v1/network/me")
+    def save_listing(body: MentorEdit | SupplierEdit, login: LoginSession = Depends(current_session),
+                     db: Session = Depends(db_session)):
+        network_write(db)
+        profile = network_actor(db, login.user_id, (body.role,))
+        details = listing_details(body)
+        profile.display_name = body.display_name
+        profile.city = body.city
+        profile.trade = body.trade
+        db.merge(NetworkListing(user_id=profile.user_id, details=details))
+        db.commit()
+        return my_network_profile(login, db)
 
     @app.patch("/api/v1/network/me")
     def network_opt_in(body: NetworkOptIn, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         profile = db.get(NetworkProfile, login.user_id)
         if profile is None:
             raise HTTPException(403)
+        network_write(db)
         profile.opted_in = body.opted_in
         if not body.opted_in:
             now = int(time.time())
@@ -647,14 +706,15 @@ def create_app(engine):
 
     @app.post("/api/v1/network/requests")
     def request_intro(body: IntroRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
-        sender = db.get(NetworkProfile, login.user_id)
+        network_write(db)
+        sender = network_actor(db, login.user_id, ('founder',))
         target_id = str(body.recipient_id)
-        target = db.get(NetworkProfile, target_id)
-        profile = db.get(FounderProfile, login.user_id) if sender and sender.role == 'founder' else None
-        facts = (profile.confirmed_fields or {}) if profile else {}
-        idea = facts.get('business_type') or facts.get('product')
-        if sender is None or sender.role != 'founder' or not sender.opted_in or not target or not relevant_match(sender, target, idea):
+        target = network_actor(db, target_id, ('mentor', 'supplier'))
+        if not sender.opted_in or not target.opted_in or sender.user_id == target_id:
             raise HTTPException(403)
+        message = (body.message or '').strip()
+        if message and not public_text(message):
+            raise HTTPException(422)
         existing = db.scalar(select(Introduction).where(Introduction.sender_id == login.user_id,
                             Introduction.recipient_id == target_id, Introduction.status == 'PENDING'))
         if existing:
@@ -664,13 +724,13 @@ def create_app(engine):
         accepted = db.scalar(select(Introduction).where(Introduction.sender_id == login.user_id,
                              Introduction.recipient_id == target_id, Introduction.status == 'ACCEPTED'))
         if accepted:
-            return {"mode": "live", **public_intro(accepted, may_handoff(db, accepted))}
+            return {"mode": "live", **public_intro(accepted, handoff_mode(db, accepted))}
         now = int(time.time())
         recent = db.scalars(select(Introduction).where(Introduction.sender_id == login.user_id,
                             Introduction.sender_consent_at > now - 86400)).all()
         if len(recent) >= 5:
             raise HTTPException(429)
-        intro = Introduction(sender_id=login.user_id, recipient_id=target_id, purpose=body.purpose, consent_version=CONSENT_VERSION,
+        intro = Introduction(sender_id=login.user_id, recipient_id=target_id, purpose=body.purpose, message=message or None, consent_version=CONSENT_VERSION,
                              status='PENDING', sender_consent_at=now, recipient_consent_at=None,
                              updated_at=now, expires_at=now + 72 * 3600)
         try:
@@ -685,11 +745,25 @@ def create_app(engine):
 
     @app.get("/api/v1/network/requests")
     def list_intros(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
-        rows = db.scalars(select(Introduction).where(or_(Introduction.sender_id == login.user_id,
-                           Introduction.recipient_id == login.user_id))).all()
-        return {"mode": "live", "requests": [{**public_intro(active_intro(db, row.id, login.user_id), may_handoff(db, row)),
-                "other_profile": visible_profile(db.get(NetworkProfile, row.recipient_id if login.user_id == row.sender_id else row.sender_id))}
-                for row in rows]}
+        actor = network_actor(db, login.user_id, ('founder', 'mentor', 'supplier'))
+        outgoing = actor.role == 'founder'
+        owner = Introduction.sender_id if outgoing else Introduction.recipient_id
+        rows = db.scalars(select(Introduction).where(owner == login.user_id)
+                          .order_by(Introduction.sender_consent_at.desc(), Introduction.id.desc())).all()
+        requests = []
+        for row in rows:
+            intro = active_intro(db, row.id, login.user_id)
+            other_id = intro.recipient_id if outgoing else intro.sender_id
+            other = db.get(NetworkProfile, other_id)
+            profile = visible_profile(other) if other else None
+            if not outgoing and profile:
+                founder = db.get(FounderProfile, other_id)
+                facts = (founder.confirmed_fields or {}) if founder else {}
+                profile['trade'] = public_text(facts.get('business_type') or facts.get('product')) or profile['trade']
+                profile.pop('pin', None)
+            requests.append({**public_intro(intro, handoff_mode(db, intro)), "other_profile": profile,
+                             "direction": "outgoing" if outgoing else "incoming"})
+        return {"mode": "live", "requests": requests}
 
     @app.get("/api/v1/notifications")
     def notifications(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
@@ -699,18 +773,20 @@ def create_app(engine):
 
     @app.post("/api/v1/network/requests/{intro_id}/decision")
     def decide_intro(intro_id: str, body: IntroDecision, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        network_write(db)
+        network_actor(db, login.user_id, ('mentor', 'supplier'))
         intro = active_intro(db, intro_id, login.user_id)
         if login.user_id != intro.recipient_id:
             raise HTTPException(403)
         if body.decision == 'ACCEPTED' and not body.consent_to_exchange_contact:
             raise HTTPException(422)
         if body.decision == 'ACCEPTED':
-            sender = db.get(NetworkProfile, intro.sender_id)
+            sender = network_actor(db, intro.sender_id, ('founder',))
             recipient = db.get(NetworkProfile, intro.recipient_id)
             if not sender or not recipient or not sender.opted_in or not recipient.opted_in or sender.blocked or recipient.blocked:
                 raise HTTPException(409)
         if intro.status == body.decision:
-            return {"mode": "live", **public_intro(intro, may_handoff(db, intro))}
+            return {"mode": "live", **public_intro(intro, handoff_mode(db, intro))}
         if intro.status != 'PENDING':
             raise HTTPException(409)
         now = int(time.time())
@@ -722,15 +798,21 @@ def create_app(engine):
         db.add(Notification(user_id=intro.sender_id, intro_id=intro.id, event=body.decision, created_at=now))
         db.commit()
         db.refresh(intro)
-        return {"mode": "live", **public_intro(intro, may_handoff(db, intro))}
+        return {"mode": "live", **public_intro(intro, handoff_mode(db, intro))}
 
     @app.post("/api/v1/network/requests/{intro_id}/withdraw")
-    def withdraw_intro(intro_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+    def withdraw_intro(intro_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session),
+                       expected_status: Literal["PENDING", "ACCEPTED"] | None = None):
+        network_write(db)
         intro = active_intro(db, intro_id, login.user_id)
+        sender = login.user_id == intro.sender_id
+        network_actor(db, login.user_id, ('founder',) if sender else ('mentor', 'supplier'))
+        if intro.status in ('PENDING', 'CANCELLED') and not sender:
+            raise HTTPException(403)
+        if expected_status and intro.status != expected_status:
+            raise HTTPException(409)
         if intro.status in ('CANCELLED', 'REVOKED'):
             return {"mode": "live", **public_intro(intro)}
-        if intro.status == 'PENDING' and login.user_id != intro.sender_id:
-            raise HTTPException(403)
         desired = 'CANCELLED' if intro.status == 'PENDING' else 'REVOKED'
         if intro.status not in ('PENDING', 'ACCEPTED'):
             raise HTTPException(409)
@@ -747,12 +829,20 @@ def create_app(engine):
         return {"mode": "live", **public_intro(intro)}
 
     @app.get("/api/v1/network/requests/{intro_id}/whatsapp")
-    def whatsapp_handoff(intro_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+    def whatsapp_handoff(intro_id: str, login: LoginSession = Depends(current_session),
+                         db: Session = Depends(db_session), response: Response = None):
+        if response is not None:
+            response.headers["Cache-Control"] = "private, no-store"
+        network_write(db)
         intro = active_intro(db, intro_id, login.user_id)
-        if not may_handoff(db, intro):
+        mode = handoff_mode(db, intro)
+        if not mode:
             raise HTTPException(403)
+        result = {"mode": "live", "handoff_mode": mode, "intro_id": intro.id}
+        if mode == 'simulated':
+            return result
         other = intro.recipient_id if login.user_id == intro.sender_id else intro.sender_id
-        return {"mode": "live", "intro_id": intro.id, "url": handoff_url(db.get(User, other)),
+        return {**result, "url": handoff_url(db.get(User, other)),
                 "already_disclosed_warning": "Contact shared outside the app cannot be recalled."}
 
     return app

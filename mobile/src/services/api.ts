@@ -1,5 +1,9 @@
 import type { PilotInput, PilotResult, Scheme } from "./capital";
+import type { Listing } from "./network";
 export type NetworkProfile = {
+  details?: Listing;
+  matched?: boolean;
+  demo?: boolean;
   id: string;
   role: "supplier" | "mentor";
   display_name?: string;
@@ -10,7 +14,7 @@ export type NetworkProfile = {
   can_handoff?: boolean;
   intro_id?: string;
   match_reason?: string;
-  status?: "pending" | "accepted" | "declined";
+  status?: "pending" | "accepted" | "declined" | "withdrawn" | "disconnected" | "expired";
 };
 export type Introduction = {
   intro_id: string;
@@ -18,7 +22,11 @@ export type Introduction = {
   sender_id: string;
   status: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "REVOKED" | "EXPIRED";
   can_handoff: boolean;
-  other_profile?: NetworkProfile;
+  handoff_mode?: "live" | "simulated" | null;
+  other_profile?: Pick<NetworkProfile,"id"|"display_name"|"trade"|"city"> & {role:"founder"|"mentor"|"supplier"};
+  message?: string | null;
+  created_at?: number;
+  direction?: "incoming" | "outgoing";
 };
 
 export const demoDirectory: NetworkProfile[] = [
@@ -44,6 +52,18 @@ export function directoryProfiles(data: { mode: string; profiles: unknown[] }) {
       continue;
     seen.add(id);
     const profile: NetworkProfile = { id, role };
+    const { details, demo } = item as Record<string,unknown>;
+    if (demo === true) profile.demo = true;
+    if (details && typeof details === "object") {
+      const d = details as Listing;
+      if (!Array.isArray(d.languages) || !d.languages.every(l => typeof l === "string") ||
+          typeof d.industry !== "string" || !d.specialty ||
+          ![d.specialty.mr,d.specialty.hi,d.specialty.en].every(v => typeof v === "string") ||
+          (role === "mentor" ? !Number.isInteger(d.years) || typeof d.guidance !== "string" || typeof d.availability !== "string"
+            : !Number.isFinite(d.price) || !Number.isInteger(d.minimum) || typeof d.delivery !== "string" || typeof d.unit !== "string" || typeof d.small_order !== "boolean"))
+        throw Error("DIRECTORY");
+      profile.details = d;
+    }
     if (typeof display_name === "string") profile.display_name = display_name;
     if (typeof trade === "string") profile.trade = trade;
     if (typeof city === "string") profile.city = city;
@@ -55,13 +75,27 @@ export function directoryProfiles(data: { mode: string; profiles: unknown[] }) {
   return profiles;
 }
 
+export const connectionStates = {
+  PENDING:"pending", ACCEPTED:"accepted", DECLINED:"declined",
+  CANCELLED:"withdrawn", REVOKED:"disconnected", EXPIRED:"expired",
+} as const;
+
+export function connectionHistory(profiles: NetworkProfile[], requests: Introduction[]) {
+  const history: NetworkProfile[] = [];
+  for (const row of requests) {
+    const person = profiles.find(p=>p.id===row.recipient_id) ?? row.other_profile;
+    if (!person || person.role==="founder" || person.id!==row.recipient_id) continue;
+    history.push({...person,role:person.role,intro_id:row.intro_id,can_handoff:row.can_handoff,
+      status:connectionStates[row.status]});
+  }
+  return history;
+}
+
 export function withRequestStatus(profiles: NetworkProfile[], requests: Introduction[]) {
-  const active = requests.filter(row => row.status === "PENDING" || row.status === "ACCEPTED");
-  const visible = [...profiles, ...active.filter(row => row.other_profile && !profiles.some(person => person.id === row.recipient_id)).map(row => row.other_profile!)];
-  return visible.map(person => {
-    const intro = active.find(row => row.recipient_id === person.id);
-    return intro ? { ...person, intro_id: intro.intro_id, can_handoff: intro.can_handoff, status: intro.status === "ACCEPTED" ? "accepted" as const : "pending" as const } : person;
-  });
+  const active=connectionHistory(profiles,requests.filter(r=>r.status==="PENDING"||r.status==="ACCEPTED"));
+  const byId=new Map(profiles.map(p=>[p.id,p]));
+  for(const item of active)byId.set(item.id,item);
+  return [...byId.values()];
 }
 
 export function whatsappDraft(
@@ -72,6 +106,21 @@ export function whatsappDraft(
   if (consent !== true || approved !== true || !message.trim())
     throw Error("CONSENT");
   return "whatsapp://send?text=" + encodeURIComponent(message);
+}
+
+export async function prepareWhatsApp(
+  row: Introduction, draft: string, consent: boolean,
+  authorize: (id:string)=>Promise<string|null>,
+) {
+  if(!consent || row.status!=="ACCEPTED" || !row.intro_id) throw Error("CONSENT");
+  const simulated=row.handoff_mode==="simulated";
+  if(!simulated && !row.can_handoff)throw Error("CONSENT");
+  const url=await authorize(row.intro_id);
+  if(simulated && url===null)return null;
+  const number=url?.match(/^https:\/\/wa\.me\/([1-9][0-9]{7,14})\?text=[^#&\s]*$/)?.[1];
+  if(simulated || !number)throw Error("HANDOFF");
+  const text=draft.trim();
+  return "whatsapp://send?phone="+number+(text?"&text="+encodeURIComponent(text):"");
 }
 
 export type DocumentKind = "aadhaar" | "pan" | "utility" | "quotation";
@@ -304,6 +353,13 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
       full_name: session.full_name || credentials.username,
       role: session.role as "founder" | "mentor" | "supplier",
       logout,
+      async browseNetwork() {
+        const result = await request<{mode:string;profiles:unknown[];directory?:unknown[];introductions_enabled?:boolean}>(
+          "/api/v1/network/profiles", {headers});
+        const matches = new Set(directoryProfiles(result).map(p=>p.id));
+        const profiles = directoryProfiles({mode:result.mode,profiles:result.directory ?? result.profiles});
+        return {profiles:profiles.map(p=>({...p,matched:matches.has(p.id)})),enabled:result.introductions_enabled !== false};
+      },
       async directory() {
         return directoryProfiles(
           await request<{ mode: string; profiles: unknown[] }>(
@@ -312,13 +368,14 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           ),
         );
       },
-      async requestIntroduction(id: string, consent: boolean, role: "mentor" | "supplier" = "supplier") {
+      async requestIntroduction(id: string, consent: boolean, role: "mentor" | "supplier" = "supplier", message = "") {
         if (consent !== true || !/^[a-zA-Z0-9_-]{1,80}$/.test(id))
           throw Error("CONSENT");
         const result = await post<Introduction & { mode: string }>("network/requests", {
           recipient_id: id,
           purpose: role === "mentor" ? "mentor_guidance" : "supply_inquiry",
           consent_to_share_contact_on_accept: true,
+          ...(message.trim() ? {message:message.trim()} : {}),
         });
         if (result.recipient_id !== id || !result.intro_id || !["PENDING", "ACCEPTED"].includes(result.status))
           throw Error("INTRODUCTION");
@@ -326,7 +383,10 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
       },
       async requests() {
         const result = await request<{ mode: string; requests: Introduction[] }>("/api/v1/network/requests", { headers });
-        if (result.mode !== "live" || !Array.isArray(result.requests)) throw Error("REQUESTS");
+        if (result.mode !== "live" || !Array.isArray(result.requests) ||
+            result.requests.some(r=>!r.intro_id || !Object.hasOwn(connectionStates,r.status) ||
+              (r.direction && r.direction!==(session.role==="founder"?"outgoing":"incoming"))))
+          throw Error("REQUESTS");
         return result.requests;
       },
       async notifications() {
@@ -339,18 +399,30 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         if (result.mode !== "live" || typeof result.opted_in !== "boolean") throw Error("PROFILE");
         return result;
       },
+      async saveNetworkProfile(data: object) {
+        const result = await request<NetworkProfile & {mode:string; opted_in:boolean}>("/api/v1/network/me", {
+          method:"PUT",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(data),
+        });
+        if(result.mode!=="live" || result.role!==session.role || !result.details || typeof result.opted_in!=="boolean")throw Error("PROFILE");
+        return result;
+      },
       decide(id: string, decision: "ACCEPTED" | "DECLINED", consent: boolean) {
         if (decision === "ACCEPTED" && !consent) throw Error("CONSENT");
         return post<Introduction & { mode: string }>("network/requests/" + encodeURIComponent(id) + "/decision", {
           decision, consent_to_exchange_contact: consent,
         });
       },
-      withdraw(id: string) {
-        return post<Introduction & { mode: string }>("network/requests/" + encodeURIComponent(id) + "/withdraw", {});
+      withdraw(id: string, expected?: "PENDING"|"ACCEPTED") {
+        return post<Introduction & { mode: string }>("network/requests/" + encodeURIComponent(id) + "/withdraw" + (expected ? "?expected_status="+expected : ""), {});
       },
       async handoff(id: string) {
-        const result = await request<{ mode: string; url: string }>("/api/v1/network/requests/" + encodeURIComponent(id) + "/whatsapp", { headers });
-        if (result.mode !== "live" || !/^https:\/\/wa\.me\/[1-9]\d{7,14}\?text=/.test(result.url)) throw Error("HANDOFF");
+        const result = await request<{mode:string;intro_id?:string;handoff_mode?:string;url?:string}>(
+          "/api/v1/network/requests/" + encodeURIComponent(id) + "/whatsapp", {headers});
+        if(result.mode!=="live" || (result.intro_id!==undefined && result.intro_id!==id)) throw Error("HANDOFF");
+        if(result.handoff_mode==="simulated" && result.intro_id===id && !result.url) return null;
+        if((result.handoff_mode!==undefined && result.handoff_mode!=="live") ||
+            !result.url || !/^https:\/\/wa\.me\/[1-9][0-9]{7,14}\?text=[^#&\s]*$/.test(result.url))
+          throw Error("HANDOFF");
         return result.url;
       },
       async setOptIn(opted_in: boolean) {

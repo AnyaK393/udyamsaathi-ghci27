@@ -1,6 +1,13 @@
-# Test the Phase 5 WhatsApp handoff
+# Test Network profiles and WhatsApp handoff
 
-Use two team-controlled WhatsApp accounts: Sunita's number in `DEMO_FOUNDER_E164` and the supplier's number in `DEMO_SUPPLIER_E164` inside `backend/.env`. Include `+91` before each 10-digit number. Keep `.env` uncommitted. Run `python -m app.seed` from `backend/` once; keep the existing `sunita` and `supplier` demo passwords. Before repeating this test, withdraw any earlier accepted request between these two accounts so the new request starts pending. Start the backend as described in `backend/README.md`.
+## Safe simulation
+
+Use the existing founder login and the fictional mentor `demo_beauty_coach` or supplier `demo_boxes`. Both use `demo123` on a fresh demo seed. Select the correct role at login. Edit the profile, save and enable introductions. Refresh the founder directory and check the updated fields. Send a request and accept it from the recipient’s Requests tab. On either side open **Chat on WhatsApp · Simulation**, edit the draft and confirm. No external app should open. Disconnect, refresh and verify that the action disappears.
+
+## Controlled live test
+
+
+Use two team-controlled WhatsApp accounts: Sunita's number in `DEMO_FOUNDER_E164` and the supplier's number in `DEMO_SUPPLIER_E164` inside `backend/.env`. Include `+91` before each 10-digit number. Keep `.env` uncommitted. For an existing demo database use `python -m app.seed --network-only` from `backend/`; keep the existing `sunita` and `supplier` demo passwords. Before repeating this test, withdraw any earlier accepted request between these two accounts so the new request starts pending. Start the backend as described in `backend/README.md`.
 
 ## API check on the backend laptop
 
@@ -12,7 +19,7 @@ read -rs -p 'Supplier password: ' SUPPLIER_PASSWORD; echo
 BASE=http://127.0.0.1:8000
 SUN_TOKEN=$(curl -fsS "$BASE/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(jq -nc --arg password "$SUNITA_PASSWORD" '{username:"sunita",password:$password}')" | jq -r .access_token)
 SUP_TOKEN=$(curl -fsS "$BASE/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(jq -nc --arg password "$SUPPLIER_PASSWORD" '{username:"supplier",password:$password}')" | jq -r .access_token)
-SUP_ID=$(curl -fsS "$BASE/api/v1/network/profiles" -H "Authorization: Bearer $SUN_TOKEN" | jq -r '.profiles[] | select(.display_name=="Demo Packaging Supplier") | .id')
+SUP_ID=$(curl -fsS "$BASE/api/v1/network/profiles" -H "Authorization: Bearer $SUN_TOKEN" | jq -r '.directory[] | select(.display_name=="Mogra Packs") | .id')
 INTRO_ID=$(curl -fsS "$BASE/api/v1/network/requests" -H "Authorization: Bearer $SUN_TOKEN" -H 'Content-Type: application/json' -d "$(jq -nc --arg id "$SUP_ID" '{recipient_id:$id,purpose:"packaging_quote",consent_to_share_contact_on_accept:true}')" | jq -r .intro_id)
 echo "Pending link HTTP: $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/network/requests/$INTRO_ID/whatsapp" -H "Authorization: Bearer $SUN_TOKEN")"
 curl -fsS "$BASE/api/v1/notifications" -H "Authorization: Bearer $SUP_TOKEN" | jq --arg id "$INTRO_ID" '.notifications[] | select(.intro_id==$id) | {event,intro_id}'
@@ -24,11 +31,11 @@ echo "Revoked link HTTP: $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/
 
 Expected: pending link **403**; supplier receives `NEW_REQUEST`; acceptance returns `ACCEPTED` and `can_handoff: true`; the URL check prints `true`; withdrawal returns `REVOKED`; revoked link **403**. If `can_handoff` is false after acceptance, check that both `.env` values include `+91` and that both accounts remain opted in. For a fresh test after revocation, send a new request.
 
-## Two-phone check after Ananya connects the Network UI
+## Two-phone check
 
-1. Sign in as Sunita on one controlled phone and `supplier` on the other through your private HTTPS backend. Both phones need WhatsApp for the actual chat check.
-2. Sunita requests **Demo Packaging Supplier**. Before acceptance, neither phone should show an enabled Chat on WhatsApp action. Supplier refreshes Network and sees the request without either number.
-3. Supplier reads the contact-sharing notice and accepts. Both phones should now show the action. Tap it on each phone; WhatsApp should open the other team's chat with a neutral draft message. **Do not press Send** unless both people want to send it.
-4. Withdraw in the app, refresh both screens, and confirm a new handoff is denied. An already opened external chat or copied number cannot be recalled.
+1. Use your private HTTPS backend. Sign in as `sunita` and `supplier` on two controlled phones with WhatsApp installed. To test a mentor, use `mentor_demo` with `DEMO_MENTOR_E164` instead of the supplier. Configure distinct approved numbers only.
+2. Request **Mogra Packs** or the current saved business name. Confirm neither user has a chat action while pending. From Requests, review consent and accept.
+3. Refresh both screens. Open **Chat on WhatsApp**, edit or clear the optional message, tick consent and confirm. Check the recipient and draft in WhatsApp. Exit without sending. Missing or invalid configuration should show simulation. If the app is missing, expect an installation hint.
+4. Disconnect and refresh both screens. A new handoff must be denied. An external chat already opened or a copied number cannot be recalled.
 
-The current mobile app still needs Ananya's Phase 5 supplier login and Network UI work; the API check above can be done first. Never paste tokens, passwords, full links, or phone numbers into a bug report.
+Keep tokens, passwords, full links and phone numbers out of bug reports.
