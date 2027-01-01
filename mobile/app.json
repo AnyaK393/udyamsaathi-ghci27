@@ -5,11 +5,6 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#F6F0E4"
-    },
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
@@ -25,8 +20,11 @@
       },
       "permissions": [
         "android.permission.CAMERA",
+        "android.permission.INTERNET",
         "android.permission.RECORD_AUDIO",
-        "android.permission.INTERNET"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -57,8 +55,28 @@
           "microphonePermission": "Allow Ankur to use the microphone for Marathi, Hindi, and English voice discovery.",
           "recordAudioAndroid": true
         }
+      ],
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#F6F0E4"
+        }
       ]
     ],
-    "scheme": "udyamsaathi"
+    "scheme": "udyamsaathi",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "cc7439a7-3944-429e-95e5-566021b0d15c"
+      }
+    }
   }
 }
