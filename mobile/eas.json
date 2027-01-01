@@ -17,7 +17,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE_WITH_YOUR_RAILWAY_DOMAIN.up.railway.app"
+        "EXPO_PUBLIC_API_URL": "https://udyamsaathi-ghci27-production.up.railway.app"
       }
     },
     "production": {
