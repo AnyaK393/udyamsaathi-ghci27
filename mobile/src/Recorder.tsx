@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Text } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { File } from "expo-file-system";
 import {
@@ -19,7 +19,7 @@ import {
   validateRecordingFile,
   type RecordingClip,
 } from "./services/recording";
-import { Button, useLabel } from "./ui";
+import { Button, colors, useLabel } from "./ui";
 
 const RECORDING_OPTIONS = {
   ...RecordingPresets.HIGH_QUALITY,
@@ -484,13 +484,27 @@ export function Recorder({
           />
         </>
       ) : (
-        <Button
-          disabled={pending || disabled}
-          title={t("बोलण्यासाठी दाबा", "Tap to speak")}
-          onPress={() => {
-            void record();
+        <View
+          style={{
+            borderRadius: 18,
+            padding: 3,
+            borderWidth: 1.5,
+            borderColor: colors.accent,
+            shadowColor: colors.heading,
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.14,
+            shadowRadius: 6,
+            elevation: 3,
           }}
-        />
+        >
+          <Button
+            disabled={pending || disabled}
+            title={t("बोलण्यासाठी दाबा", "Tap to speak")}
+            onPress={() => {
+              void record();
+            }}
+          />
+        </View>
       )}
       {!!activeError && <Text accessibilityRole="alert">{activeError}</Text>}
     </>

@@ -9,12 +9,12 @@ export type ConversationMessage = {
 export function greetingMessage(fullName: string | undefined, language: LanguageCode): string {
   const name = fullName?.trim() || (language === "mr" ? "मित्र" : language === "hi" ? "दोस्त" : "friend");
   if (language === "hi") {
-    return `नमस्ते ${name}! मैं उद्यमसाथी हूँ। आप कौन-सा नया व्यवसाय शुरू करना या बढ़ाना चाहते हैं?`;
+    return `नमस्ते ${name}! मैं अंकुर हूँ। आप कौन-सा नया व्यवसाय शुरू करना या बढ़ाना चाहते हैं?`;
   }
   if (language === "en") {
-    return `Hi ${name}! I'm UdyamSaathi. What business would you like to start or grow?`;
+    return `Hi ${name}! I'm Ankur. What business would you like to start or grow?`;
   }
-  return `नमस्कार ${name}! मी उद्यमसाथी आहे. तुम्हाला कोणता नवीन व्यवसाय सुरू करायचा आहे किंवा वाढवायचा आहे?`;
+  return `नमस्कार ${name}! मी अंकुर आहे. तुम्हाला कोणता नवीन व्यवसाय सुरू करायचा आहे किंवा वाढवायचा आहे?`;
 }
 
 export function trimHistory(messages: ConversationMessage[], maxTurns = 20) {

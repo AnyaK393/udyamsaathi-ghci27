@@ -154,6 +154,7 @@ function mountScanner(props, overrides = {}) {
       uploadDocumentImage: overrides.uploadDocumentImage ?? (async () => ({ scan_id: 's1', document_type: 'aadhaar', confirmation_state: 'proposed', fields: { masked_reference: 'XXXX XXXX 9012' }, missing_fields: ['name', 'date_of_birth', 'address'], warnings: ['PARTIAL_EXTRACTION'] })),
     },
     './services/documentReview': { buildIdentityPayload, draftFromScan, scanErrorKey },
+    '../assets/ankur-sprout.png': 'ankur-sprout.png',
   };
   vm.runInNewContext(compiled, { exports, require: key => modules[key] });
   function render() {

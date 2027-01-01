@@ -373,13 +373,15 @@ export function DocumentScanner({
         </Card>
       ) : (
         <Card title={t("कागदपत्र स्कॅन करा", "Scan Document", "दस्तावेज़ स्कैन करें")}>
-          <Text>
-            {t(
-              "फक्त DEMO / SPECIMEN काल्पनिक नमुने वापरा. मूळ चित्र स्कॅननंतर तात्काळ हटवले जाते आणि फक्त मास्क केलेला नंबर जतन होतो.",
-              "Use fictional DEMO / SPECIMEN samples only. Original images are deleted after processing and only masked ID numbers are stored.",
-              "केवल DEMO / SPECIMEN काल्पनिक नमूने उपयोग करें। मूल छवि प्रोसेसिंग के बाद हटा दी जाती है और केवल मास्क किया नंबर सहेजा जाता है।",
-            )}
-          </Text>
+          <View style={{ backgroundColor: colors.secondary, borderLeftWidth: 3, borderLeftColor: colors.accent, borderRadius: 10, padding: 10 }}>
+            <Text style={{ color: colors.text, fontSize: 13.5 }}>
+              {t(
+                "फक्त DEMO / SPECIMEN काल्पनिक नमुने वापरा. मूळ चित्र स्कॅननंतर तात्काळ हटवले जाते आणि फक्त मास्क केलेला नंबर जतन होतो.",
+                "Use fictional DEMO / SPECIMEN samples only. Original images are deleted after processing and only masked ID numbers are stored.",
+                "केवल DEMO / SPECIMEN काल्पनिक नमूने उपयोग करें। मूल छवि प्रोसेसिंग के बाद हटा दी जाती है और केवल मास्क किया नंबर सहेजा जाता है।",
+              )}
+            </Text>
+          </View>
           {Platform.OS === "web" ? (
             <Text>
               {t(
@@ -456,7 +458,15 @@ export function DocumentScanner({
         {loadingList ? (
           <Text>{t("नोंदी लोड होत आहेत…", "Loading records…", "रिकॉर्ड लोड हो रहे हैं…")}</Text>
         ) : !records.length ? (
-          <Text>{t("अजून कोणताही स्कॅन नाही.", "No scanned records yet.", "अभी कोई स्कैन रिकॉर्ड नहीं है।")}</Text>
+          <View style={{ alignItems: "center", gap: 6, paddingVertical: 8 }}>
+            <Image
+              source={require("../assets/ankur-sprout.png")}
+              accessible={false}
+              resizeMode="contain"
+              style={{ width: 40, height: 40, opacity: 0.78 }}
+            />
+            <Text style={{ color: colors.muted }}>{t("अजून कोणताही स्कॅन नाही.", "No scanned records yet.", "अभी कोई स्कैन रिकॉर्ड नहीं है।")}</Text>
+          </View>
         ) : (
           records.map((row) => {
             const docKind: IdentityKind = row.document_type === "pan" ? "pan" : "aadhaar";

@@ -289,12 +289,35 @@ export function FitReasons({ fit, open }: { fit: Fit; open: boolean }) {
     TARUN: t("तरुण", "Tarun", "तरुण"),
     TARUN_PLUS: t("तरुण प्लस", "Tarun Plus", "तरुण प्लस"),
   };
+  const statusColor =
+    fit.status === "potential"
+      ? colors.success
+      : fit.status === "needs_info"
+        ? colors.accent
+        : colors.muted;
   return (
-    <View style={{ gap: 5 }}>
-      <Text style={{ fontWeight: "700", color: colors.heading }}>
-        {states[fit.status]}
-        {fit.band && " · " + bands[fit.band]}
-      </Text>
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <Text
+          style={{
+            fontSize: 12.5,
+            fontWeight: "700",
+            color: "#FFFFFF",
+            backgroundColor: statusColor,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 999,
+            overflow: "hidden",
+          }}
+        >
+          {states[fit.status]}
+        </Text>
+        {fit.band && (
+          <Text style={{ fontWeight: "700", color: colors.heading }}>
+            {bands[fit.band]}
+          </Text>
+        )}
+      </View>
       {fit.scheme_id === "PMEGP_NEW" &&
         fit.checks.some((c) => c.rule === "new_unit" && c.result === "fail") && (
           <Text>

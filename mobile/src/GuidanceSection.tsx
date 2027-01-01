@@ -228,13 +228,15 @@ export function GuidanceSection({
 
   return (
     <Card title={t("नोंदणी व बँक मार्गदर्शन", "Registration & Account Guidance", "पंजीकरण और बैंक मार्गदर्शन")}>
-      <Text>
-        {t(
-          "फक्त अधिकृत पोर्टलची मार्गदर्शन मदत. येथून कोणताही सरकारी अर्ज किंवा बँक प्रक्रिया थेट पाठवली जात नाही.",
-          "Official-source preparation guidance only. No government filing, OTP, or bank submission happens inside this app.",
-          "केवल आधिकारिक स्रोतों पर आधारित तैयारी मार्गदर्शन। इस ऐप से कोई सरकारी आवेदन, OTP या बैंक प्रक्रिया नहीं होती।",
-        )}
-      </Text>
+      <View style={{ backgroundColor: colors.secondary, borderLeftWidth: 3, borderLeftColor: colors.accent, borderRadius: 10, padding: 10 }}>
+        <Text style={{ color: colors.text, fontSize: 13.5 }}>
+          {t(
+            "फक्त अधिकृत पोर्टलची मार्गदर्शन मदत. येथून कोणताही सरकारी अर्ज किंवा बँक प्रक्रिया थेट पाठवली जात नाही.",
+            "Official-source preparation guidance only. No government filing, OTP, or bank submission happens inside this app.",
+            "केवल आधिकारिक स्रोतों पर आधारित तैयारी मार्गदर्शन। इस ऐप से कोई सरकारी आवेदन, OTP या बैंक प्रक्रिया नहीं होती।",
+          )}
+        </Text>
+      </View>
 
       {loading ? (
         <Text>{t("मार्गदर्शन लोड होत आहे…", "Loading guidance…", "मार्गदर्शन लोड हो रहा है…")}</Text>
@@ -388,7 +390,7 @@ export function GuidanceSection({
                       borderColor: colors.border,
                     }}
                   >
-                    <Text style={{ fontWeight: done ? "700" : "400" }}>
+                    <Text style={{ fontWeight: done ? "700" : "400", color: done ? colors.success : colors.text }}>
                       {done ? "✓ " : `${idx + 1}. `}
                       {step.text[code]}
                     </Text>

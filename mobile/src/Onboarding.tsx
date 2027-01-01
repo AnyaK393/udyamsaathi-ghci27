@@ -1,10 +1,13 @@
 import { useContext, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Image, Pressable, Text, TextInput, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import { base } from "./Founder";
 import { signIn, signUp, type AccountRole, type SessionClient } from "./services/api";
 import { authCopy } from "./services/authCopy";
-import { Button, colors, Feedback, Language, Page } from "./ui";
+import { BrandDivider, Button, colors, Feedback, Language, Page } from "./ui";
+
+const ankurBanner = require("../assets/ankur-banner.png");
+const ankurIcon = require("../assets/ankur-icon.png");
 
 function savedRole(): AccountRole | null {
   try {
@@ -13,16 +16,16 @@ function savedRole(): AccountRole | null {
   } catch { return null; }
 }
 
-function Lotus() {
-  return <View accessible={false} style={{ width: 150, height: 105, alignSelf: "center" }}>
-    {[-60, -30, 0, 30, 60].map((angle, i) => <View key={angle} style={{
-      position: "absolute", left: 56 + (i - 2) * 13, top: i === 2 ? 5 : 30,
-      width: 38, height: 75, borderWidth: 2, borderColor: colors.primary,
-      borderTopLeftRadius: 40, borderTopRightRadius: 40,
-      borderBottomLeftRadius: 35, borderBottomRightRadius: 35,
-      transform: [{ rotate: `${angle}deg` }],
-    }} />)}
-  </View>;
+function BrandHeader() {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14 }}>
+      <Image source={ankurIcon} accessible={false} resizeMode="contain" style={{ width: 38, height: 38 }} />
+      <View>
+        <Text style={{ color: colors.heading, fontSize: 21, fontWeight: "800", lineHeight: 23 }}>Ankur</Text>
+        <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700", lineHeight: 16 }}>अंकुर</Text>
+      </View>
+    </View>
+  );
 }
 
 function Field({ label, value, change, password = false, username = false }: {
@@ -76,38 +79,47 @@ export function Onboarding({ onAuthenticated }: { onAuthenticated: (client: Sess
   }
   return <Page showHeader={false}>
     {stage === "language" ? <>
-      <View style={{ alignItems: "center", gap: 10, marginTop: 35, marginBottom: 18 }}>
-        <Lotus />
-        <Text style={{ color: colors.primary, fontSize: 26, fontWeight: "800" }}>UdyamSaathi</Text>
-        <Text style={{ color: colors.muted, fontSize: 17, textAlign: "center" }}>{copy.tagline}</Text>
+      <View style={{ alignItems: "center", gap: 10, marginTop: 22, marginBottom: 8 }}>
+        <Image
+          source={ankurBanner}
+          accessibilityLabel="Ankur अंकुर"
+          resizeMode="contain"
+          style={{ width: 250, height: 103 }}
+        />
+        <Text style={{ color: colors.muted, fontSize: 16, textAlign: "center" }}>{copy.tagline}</Text>
       </View>
-      <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 22, fontWeight: "700" }}>{copy.chooseLanguage}</Text>
+      <BrandDivider />
+      <Text accessibilityRole="header" style={{ color: colors.heading, fontSize: 22, fontWeight: "700" }}>{copy.chooseLanguage}</Text>
       {([ ["mr", "मराठी"], ["hi", "हिन्दी"], ["en", "English"] ] as const).map(([language, label]) =>
         <Pressable key={language} accessibilityRole="radio" accessibilityState={{ selected: code === language }}
           onPress={() => setCode(language)} style={{ minHeight: 56, borderWidth: 1,
             borderColor: code === language ? colors.primary : colors.border,
-            borderRadius: 12, backgroundColor: code === language ? "#EAD8CE" : colors.surface,
+            borderRadius: 14, backgroundColor: code === language ? colors.secondary : colors.surface,
             paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={{ color: colors.text, fontSize: 18 }}>{label}</Text>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: code === language ? "700" : "500" }}>{label}</Text>
           <Text style={{ color: colors.primary, fontSize: 20 }}>{code === language ? "◉" : "○"}</Text>
         </Pressable>)}
       <Button title={copy.continue} onPress={() => setStage("role")} />
     </> : stage === "role" ? <>
-      <Text style={{ color: colors.primary, fontSize: 20, fontWeight: "800", marginTop: 22 }}>UdyamSaathi</Text>
-      <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 25, fontWeight: "700" }}>{copy.roleTitle}</Text>
-      <Text style={{ color: colors.muted, fontSize: 17 }}>{copy.roleIntro}</Text>
+      <BrandHeader />
+      <BrandDivider />
+      <Text accessibilityRole="header" style={{ color: colors.heading, fontSize: 24, fontWeight: "700" }}>{copy.roleTitle}</Text>
+      <Text style={{ color: colors.muted, fontSize: 16 }}>{copy.roleIntro}</Text>
       {(["founder", "mentor", "supplier"] as const).map(next => <Pressable key={next}
         accessibilityRole="button" accessibilityLabel={`${copy[next]}. ${copy[`${next}Desc`]}`}
         onPress={() => selectRole(next)} style={{ minHeight: 86, borderWidth: 1,
-          borderColor: colors.border, borderRadius: 14, backgroundColor: colors.surface,
-          padding: 16, justifyContent: "center", gap: 5 }}>
-        <Text style={{ color: colors.text, fontSize: 19, fontWeight: "600" }}>{copy[next]}</Text>
+          borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface,
+          padding: 16, justifyContent: "center", gap: 5,
+          shadowColor: colors.heading, shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.05, shadowRadius: 5, elevation: 1 }}>
+        <Text style={{ color: colors.heading, fontSize: 19, fontWeight: "700" }}>{copy[next]}</Text>
         <Text style={{ color: colors.muted, fontSize: 15 }}>{copy[`${next}Desc`]}</Text>
       </Pressable>)}
       <Button light title={copy.changeLanguage} onPress={() => setStage("language")} />
     </> : <>
-      <Text style={{ color: colors.primary, fontSize: 20, fontWeight: "800", marginTop: 22 }}>UdyamSaathi</Text>
-      <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 25, fontWeight: "700" }}>{copy.accountTitle}</Text>
+      <BrandHeader />
+      <BrandDivider />
+      <Text accessibilityRole="header" style={{ color: colors.heading, fontSize: 24, fontWeight: "700" }}>{copy.accountTitle}</Text>
       <Text style={{ color: colors.muted, fontSize: 17 }}>{role ? copy[role] : ""}</Text>
       {mode === "choice" ? <>
         <Button title={copy.signIn} onPress={() => { setMode("signin"); setError(""); }} />

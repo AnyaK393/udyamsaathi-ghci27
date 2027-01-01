@@ -537,19 +537,26 @@ export function Voice({
               key={turn.id}
               style={{
                 alignSelf: isUser ? "flex-end" : "flex-start",
-                maxWidth: "92%",
-                backgroundColor: isUser ? colors.secondary : colors.background,
+                maxWidth: "90%",
+                backgroundColor: isUser ? colors.secondary : colors.surface,
                 borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: 14,
-                padding: 12,
+                borderColor: isUser ? colors.accent : colors.border,
+                borderRadius: 16,
+                borderBottomRightRadius: isUser ? 4 : 16,
+                borderBottomLeftRadius: isUser ? 16 : 4,
+                padding: 13,
                 gap: 4,
+                shadowColor: colors.heading,
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.04,
+                shadowRadius: 3,
+                elevation: 1,
               }}
             >
               <Text style={{ fontSize: 12, fontWeight: "700", color: colors.heading }}>
                 {isUser
                   ? client?.full_name || t("तुम्ही", "You", "आप")
-                  : t("उद्यमसाथी", "UdyamSaathi", "उद्यमसाथी")}
+                  : t("अंकुर", "Ankur", "अंकुर")}
               </Text>
               <Text style={{ fontSize: 16, lineHeight: 23, color: colors.text }}>
                 {turn.content}

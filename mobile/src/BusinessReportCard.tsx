@@ -123,13 +123,15 @@ export function BusinessReportCard({
 
   return (
     <Card title={t("व्यवसाय प्रकल्प अहवाल", "Business Report", "बिज़नेस प्रोजेक्ट रिपोर्ट")}>
-      <Text>
-        {t(
-          "AI-सहाय्यित इंग्रजी A4 PDF मसुदा (तपासणीसाठी). हे प्रमाणित आर्थिक विवरणपत्र किंवा बँक मंजुरीची हमी नाही. यात ओळख क्रमांक नसतात.",
-          "AI-assisted English A4 PDF draft for founder review. Not a certified financial statement or guaranteed bank-approved document. No identity numbers are included.",
-          "समीक्षा के लिए AI-सहायता प्राप्त अंग्रेज़ी A4 PDF ड्राफ़्ट। यह प्रमाणित वित्तीय विवरण या बैंक स्वीकृति की गारंटी नहीं है। इसमें पहचान नंबर शामिल नहीं होते।",
-        )}
-      </Text>
+      <View style={{ backgroundColor: colors.secondary, borderLeftWidth: 3, borderLeftColor: colors.accent, borderRadius: 10, padding: 10 }}>
+        <Text style={{ color: colors.text, fontSize: 13.5 }}>
+          {t(
+            "AI-सहाय्यित इंग्रजी A4 PDF मसुदा (तपासणीसाठी). हे प्रमाणित आर्थिक विवरणपत्र किंवा बँक मंजुरीची हमी नाही. यात ओळख क्रमांक नसतात.",
+            "AI-assisted English A4 PDF draft for founder review. Not a certified financial statement or guaranteed bank-approved document. No identity numbers are included.",
+            "समीक्षा के लिए AI-सहायता प्राप्त अंग्रेज़ी A4 PDF ड्राफ़्ट। यह प्रमाणित वित्तीय विवरण या बैंक स्वीकृति की गारंटी नहीं है। इसमें पहचान नंबर शामिल नहीं होते।",
+          )}
+        </Text>
+      </View>
 
       {loading ? (
         <Text>{t("अहवाल स्थिती लोड होत आहे…", "Loading report status…", "रिपोर्ट स्थिति लोड हो रही है…")}</Text>
@@ -137,7 +139,7 @@ export function BusinessReportCard({
         <>
           {report ? (
             <View style={{ gap: 10 }}>
-              <Text style={{ fontWeight: "700", color: report.stale ? colors.error : colors.heading }}>
+              <Text style={{ fontWeight: "700", color: report.stale ? colors.error : colors.success }}>
                 {report.stale
                   ? t(
                       "जुना अहवाल — माहिती बदलली आहे, पुन्हा तयार करा",

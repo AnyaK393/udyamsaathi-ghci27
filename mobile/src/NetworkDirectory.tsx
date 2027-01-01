@@ -69,9 +69,25 @@ function ProfileCard({
           {initials}
         </Text>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={{ fontWeight: "700", color: colors.primary }}>
-            {role} · {term(person.city || missing, code)}
-          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "700",
+                color: "#FFFFFF",
+                backgroundColor: mentor ? colors.success : colors.accent,
+                paddingHorizontal: 9,
+                paddingVertical: 3,
+                borderRadius: 999,
+                overflow: "hidden",
+              }}
+            >
+              {role}
+            </Text>
+            <Text style={{ fontWeight: "600", color: colors.muted }}>
+              {term(person.city || missing, code)}
+            </Text>
+          </View>
           {person.demo && (
             <Text>
               {t(

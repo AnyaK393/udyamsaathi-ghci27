@@ -451,14 +451,14 @@ function WhatsAppPreview({
   const [draft, edit] = useState(() =>
     otherName
       ? t(
-          `नमस्कार ${otherName}! आपली ओळख उद्यमसाथीवर झाली.`,
-          `Hello ${otherName}, we connected through UdyamSaathi.`,
-          `नमस्ते ${otherName}! हमारा परिचय उद्यमसाथी पर हुआ।`,
+          `नमस्कार ${otherName}! आपली ओळख अंकुरवर झाली.`,
+          `Hello ${otherName}, we connected through Ankur.`,
+          `नमस्ते ${otherName}! हमारा परिचय अंकुर पर हुआ।`,
         )
       : t(
-          "नमस्कार! आपली ओळख उद्यमसाथीवर झाली.",
-          "Hello, we connected through UdyamSaathi.",
-          "नमस्ते! हमारा परिचय उद्यमसाथी पर हुआ।",
+          "नमस्कार! आपली ओळख अंकुरवर झाली.",
+          "Hello, we connected through Ankur.",
+          "नमस्ते! हमारा परिचय अंकुर पर हुआ।",
         ),
   );
   const [consent, check] = useState(false);

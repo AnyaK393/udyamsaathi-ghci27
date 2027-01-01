@@ -40,6 +40,7 @@ function Workspace({ client, revision, initialScheme = null, fromCapital = false
   const scheme = selection.param === initialScheme ? selection.id : initialScheme;
   const select = (next: string | null) => setSelection({ param: initialScheme, id: next });
   const [choosing, choose] = useState(false);
+  const [section, setSection] = useState<"all" | "checklist" | "report" | "scan" | "guide">("all");
   const [scanVersion, bumpScanVersion] = useState(0);
   const [busy, wait] = useState(true), [failed, fail] = useState(false), [retry, refresh] = useState(0);
   useFocusEffect(useCallback(() => {
@@ -54,7 +55,25 @@ function Workspace({ client, revision, initialScheme = null, fromCapital = false
   const general = t("सामान्य तयारी", "General preparation", "सामान्य तैयारी");
   return <>
     <Card title={t("माझी कागदपत्रे", "My Docs", "मेरे दस्तावेज़")}>
-      <Text>{t("तयारीची स्वतः नोंद करा. ही पडताळणी किंवा कर्ज मंजुरी नाही.", "Track your preparation. This is not verification or lender acceptance.", "अपनी तैयारी दर्ज करें। यह सत्यापन या ऋण की स्वीकृति नहीं है।")}</Text>
+      <View style={{ backgroundColor: colors.secondary, borderLeftWidth: 3, borderLeftColor: colors.accent, borderRadius: 10, padding: 10 }}>
+        <Text style={{ color: colors.text, fontSize: 14 }}>{t("तयारीची स्वतः नोंद करा. ही पडताळणी किंवा कर्ज मंजुरी नाही.", "Track your preparation. This is not verification or lender acceptance.", "अपनी तैयारी दर्ज करें। यह सत्यापन या ऋण की स्वीकृति नहीं है।")}</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {([
+          ["all", t("सर्व", "All", "सभी")],
+          ["checklist", t("यादी", "Checklist", "सूची")],
+          ["report", t("अहवाल", "Report", "रिपोर्ट")],
+          ["scan", t("स्कॅन", "Scan", "स्कैन")],
+          ["guide", t("मार्गदर्शन", "Guidance", "मार्गदर्शन")],
+        ] as const).map(([key, label]) => (
+          <Button
+            key={key}
+            light={section !== key}
+            title={label}
+            onPress={() => setSection(key)}
+          />
+        ))}
+      </View>
       <Button light title={t("योजना निवडा", "Select a scheme", "योजना चुनें")} onPress={() => choose(!choosing)} />
       {choosing && <>
       <Button light={scheme !== null} title={general} onPress={() => { select(null); choose(false); }} />
@@ -74,11 +93,19 @@ function Workspace({ client, revision, initialScheme = null, fromCapital = false
       )}
       <Button light title={t("भांडवल विभाग उघडा", "Open Capital", "पूँजी विभाग खोलें")} onPress={() => router.navigate("/capital")} />
     </Card>
-    <Checklist key={scheme ?? "general"} client={client} scheme={scheme} revision={revision} scanVersion={scanVersion}
-      title={schemes.find(row => row.id === scheme)?.name[code] ?? general} />
-    <BusinessReportCard client={client} revision={revision} onReportChanged={() => bumpScanVersion(n => n + 1)} />
-    <DocumentScanner client={client} onRecordsChanged={() => bumpScanVersion(n => n + 1)} />
-    <GuidanceSection client={client} revision={revision} scanVersion={scanVersion} />
+    {(section === "all" || section === "checklist") && (
+      <Checklist key={scheme ?? "general"} client={client} scheme={scheme} revision={revision} scanVersion={scanVersion}
+        title={schemes.find(row => row.id === scheme)?.name[code] ?? general} />
+    )}
+    {(section === "all" || section === "report") && (
+      <BusinessReportCard client={client} revision={revision} onReportChanged={() => bumpScanVersion(n => n + 1)} />
+    )}
+    {(section === "all" || section === "scan") && (
+      <DocumentScanner client={client} onRecordsChanged={() => bumpScanVersion(n => n + 1)} />
+    )}
+    {(section === "all" || section === "guide") && (
+      <GuidanceSection client={client} revision={revision} scanVersion={scanVersion} />
+    )}
   </>;
 }
 
@@ -133,7 +160,7 @@ function Checklist({ client, scheme, revision, scanVersion = 0, title }: { clien
       {!!data.total && <View accessibilityRole="progressbar" accessibilityLabel={statuses.prepared}
         accessibilityValue={{ min: 0, max: data.total, now: data.prepared }}
         style={{ height: 10, borderRadius: 5, backgroundColor: colors.secondary }}>
-        <View style={{ height: 10, borderRadius: 5, backgroundColor: colors.primary, width: `${100 * data.prepared / data.total}%` }} />
+        <View style={{ height: 10, borderRadius: 5, backgroundColor: data.prepared === data.total ? colors.success : colors.primary, width: `${100 * data.prepared / data.total}%` }} />
       </View>}
       <Text>{t("ही दाखवलेल्या यादीची तयारी आहे; पूर्ण अधिकृत यादी नाही. अटींनुसार व अनिश्चित नोंदीही मोजल्या आहेत.", "Progress covers the listed items, including conditional and unknown requirements. This is not a complete official list.", "प्रगति में सूची की सभी मदें, सशर्त और अज्ञात आवश्यकताएँ भी शामिल हैं। यह पूरी आधिकारिक सूची नहीं है।")}</Text>
       {!data.total && <Text>{t("या योजनेची कागदपत्र यादी उपलब्ध नाही. संबंधित संस्थेकडे तपासा.", "No document requirements listed for this scheme. Check with the provider.", "इस योजना की दस्तावेज़ सूची उपलब्ध नहीं है। संस्था से पूछें।")}</Text>}

@@ -19,7 +19,7 @@ export default function DeviceChecks() {
         if (!(await isAvailableAsync())) throw Error();
         stage = t("नमुना PDF तयार झाला नाही.", "Could not create the sample PDF.");
         const { uri } = await printToFileAsync({
-          html: '<!doctype html><meta charset="utf-8"><h1>उद्यमसाथी</h1><p>Sample PDF · ₹65</p>',
+          html: '<!doctype html><meta charset="utf-8"><h1>अंकुर · Ankur</h1><p>Sample PDF · ₹65</p>',
         });
         stage = t("PDF शेअर करता आला नाही.", "Could not share the PDF.");
         await shareAsync(uri, { mimeType: "application/pdf" });
