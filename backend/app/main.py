@@ -74,6 +74,7 @@ from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, 
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
 from . import applications, business_report, capital_guide, document_checklist as doc_checklists, guidance
+from .rate_limit import RateLimiter
 from .capital_fit import Assessment, PlanEdit, assess
 from .scheme_catalog import CatalogResponse, DetailResponse, load_catalog
 from .documents import DocumentScanError, MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
@@ -134,6 +135,12 @@ def create_app(engine):
     def db_session():
         with Session(engine) as session:
             yield session
+
+    limiter = RateLimiter()
+
+    def enforce_rate_limit(user_id: str, bucket: str):
+        if not limiter.allow(user_id, bucket):
+            raise HTTPException(429)
 
     def current_session(credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
                         db: Session = Depends(db_session)):
@@ -307,6 +314,7 @@ def create_app(engine):
         profile = db.get(FounderProfile, login.user_id)
         if profile is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "ai")
         network = db.get(NetworkProfile, login.user_id)
         user = db.get(User, login.user_id)
         founder_name = network.display_name if network and network.display_name else (user.username if user else "Founder")
@@ -387,6 +395,7 @@ def create_app(engine):
         profile = db.get(FounderProfile, login.user_id)
         if profile is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "ai")
         return build_assessment(db, login.user_id, body.language, include_ai_explanation=True)
 
     @app.get("/api/v1/conversation/roadmap", response_model=RoadmapResponse,
@@ -404,6 +413,7 @@ def create_app(engine):
         profile = db.get(FounderProfile, login.user_id)
         if profile is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "ai")
         try:
             return {"mode": "live", "roadmap": generate_and_save_roadmap(db, login.user_id, body.language)}
         except RoadmapError as exc:
@@ -440,6 +450,7 @@ def create_app(engine):
     async def voice_transcribe(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "voice")
         length = request.headers.get("content-length", "0")
         if not length.isdecimal():
             raise HTTPException(422)
@@ -460,6 +471,7 @@ def create_app(engine):
     def voice_speak(body: SpeechRequest, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "voice")
         try:
             audio = synthesize(body.text, body.language, body.pace)
         except TtsError as exc:
@@ -566,6 +578,7 @@ def create_app(engine):
                         login: LoginSession = Depends(current_session),
                         db: Session = Depends(db_session)) -> capital_guide.Explanation:
         fit = body.fit(capital_assessment(response, login, db))
+        enforce_rate_limit(login.user_id, "ai")
         db.rollback()
         return capital_guide.explain(fit, body.language)
 
@@ -618,6 +631,7 @@ def create_app(engine):
     async def document_scan(request: Request, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "ocr")
         length = request.headers.get("content-length", "0")
         if not length.isdecimal():
             raise HTTPException(422)
@@ -736,6 +750,7 @@ def create_app(engine):
     def create_business_report(response: Response, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         if db.get(FounderProfile, login.user_id) is None:
             raise HTTPException(403)
+        enforce_rate_limit(login.user_id, "ai")
         response.headers["Cache-Control"] = "private, no-store"
         report = business_report.generate_report(db, login.user_id, catalog_version, catalog)
         db.execute(delete(doc_checklists.DocumentChecklist).where(

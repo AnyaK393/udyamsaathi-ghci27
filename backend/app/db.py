@@ -39,6 +39,13 @@ def demo_path() -> Path:
                           "ALLOW_REAL_ID_UPLOADS": "false", "ALLOW_PAID_API": "false"}.items():
         if os.getenv(key, expected).lower() != expected:
             raise ValueError(f"{key} must be {expected} for this demo")
+    explicit = os.getenv("SQLITE_DB_PATH", "").strip()
+    if explicit:
+        path = Path(explicit)
+        if not path.is_absolute() or ".." in path.parts or path.suffix not in {".sqlite3", ".db"}:
+            raise ValueError("SQLITE_DB_PATH must be an absolute path ending in .sqlite3 or .db")
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return path
     name = os.getenv("DEMO_DB_NAME", "demo.sqlite3")
     if not re.fullmatch(r"[a-zA-Z0-9_-]+\.sqlite3", name):
         raise ValueError("DEMO_DB_NAME must be a simple .sqlite3 filename")
