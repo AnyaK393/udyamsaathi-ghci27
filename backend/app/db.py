@@ -84,6 +84,34 @@ class DocumentPack(Base):
     document_signature: Mapped[str]
 
 
+class BusinessReport(Base):
+    __tablename__ = "business_reports"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(unique=True, index=True, default=lambda: str(uuid4()))
+    profile_revision: Mapped[int]
+    data_signature: Mapped[str]
+    created_at: Mapped[int]
+    explanation_mode: Mapped[str]
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class DocumentChecklist(Base):
+    __tablename__ = "document_checklists"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    scheme_id: Mapped[str] = mapped_column(primary_key=True)
+    document_id: Mapped[str] = mapped_column(primary_key=True)
+    status: Mapped[str]
+
+
+class GuidanceProgress(Base):
+    __tablename__ = "guidance_progress"
+    founder_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    guide_id: Mapped[str] = mapped_column(primary_key=True)
+    completed_steps: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(default="not_started")
+    updated_at: Mapped[int]
+
+
 class NetworkProfile(Base):
     __tablename__ = "network_profiles"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)

@@ -1651,6 +1651,209 @@
         ]
       }
     },
+    "/api/v1/documents/readiness": {
+      "get": {
+        "summary": "Document Readiness",
+        "operationId": "document_readiness_api_v1_documents_readiness_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scheme_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scheme Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Update Document Readiness",
+        "operationId": "update_document_readiness_api_v1_documents_readiness_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/guidance": {
+      "get": {
+        "summary": "Get Guidance",
+        "operationId": "get_guidance_api_v1_documents_guidance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/guidance/{guide_id}/progress": {
+      "post": {
+        "summary": "Save Guidance Progress",
+        "operationId": "save_guidance_progress_api_v1_documents_guidance__guide_id__progress_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guide_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Guide Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/guidance/{guide_id}/sheet": {
+      "get": {
+        "summary": "Download Guidance Sheet",
+        "operationId": "download_guidance_sheet_api_v1_documents_guidance__guide_id__sheet_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guide_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Guide Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/documents/checklist": {
       "get": {
         "summary": "Document Checklist",
@@ -1747,6 +1950,88 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/report": {
+      "get": {
+        "summary": "Get Business Report",
+        "operationId": "get_business_report_api_v1_documents_report_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create Business Report",
+        "operationId": "create_business_report_api_v1_documents_report_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/report/{report_id}/download": {
+      "get": {
+        "summary": "Download Business Report",
+        "operationId": "download_business_report_api_v1_documents_report__report_id__download_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2683,6 +2968,41 @@
         ],
         "title": "Check"
       },
+      "ChecklistChange": {
+        "properties": {
+          "scheme_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheme Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "needs_review",
+              "prepared"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document_id",
+          "status"
+        ],
+        "title": "ChecklistChange"
+      },
       "ConfirmFields": {
         "properties": {
           "expected_revision": {
@@ -2900,6 +3220,38 @@
           "fields"
         ],
         "title": "DocumentConfirm"
+      },
+      "DocumentRequirement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z_]+$",
+            "title": "Id"
+          },
+          "title": {
+            "$ref": "#/components/schemas/Translation"
+          },
+          "requirement": {
+            "type": "string",
+            "enum": [
+              "required",
+              "conditional",
+              "unknown"
+            ],
+            "title": "Requirement"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Translation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "requirement",
+          "note"
+        ],
+        "title": "DocumentRequirement"
       },
       "ErrorDetail": {
         "properties": {
@@ -3851,6 +4203,23 @@
         ],
         "title": "Progress"
       },
+      "ProgressUpdate": {
+        "properties": {
+          "completed_steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "completed_steps"
+        ],
+        "title": "ProgressUpdate"
+      },
       "RoadmapAction": {
         "properties": {
           "id": {
@@ -4087,6 +4456,13 @@
           },
           "details": {
             "$ref": "#/components/schemas/Translation"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequirement"
+            },
+            "type": "array",
+            "title": "Documents"
           }
         },
         "type": "object",

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UdyamSaathi · $title</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 15mm 18mm 15mm;
+    @top-right {
+      content: "UdyamSaathi · Unofficial Preparation Sheet";
+      font-size: 8pt;
+      color: #756354;
+    }
+    @bottom-left {
+      content: "Unofficial preparation aid only — not a government form or certificate";
+      font-size: 7.5pt;
+      color: #756354;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 8pt;
+      color: #756354;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.45;
+    color: #352b25;
+    margin: 0;
+  }
+  .banner {
+    background: #faf6ed;
+    border: 1.5pt solid #e2d3be;
+    border-left: 5pt solid #914c3b;
+    padding: 12pt 14pt;
+    margin-bottom: 10pt;
+  }
+  .brand { font-size: 8.5pt; font-weight: bold; color: #914c3b; text-transform: uppercase; letter-spacing: 0.6pt; }
+  h1 { font-size: 16.5pt; color: #713d32; margin: 3pt 0; }
+  .meta { font-size: 8.3pt; color: #756354; margin: 0; }
+  .notice {
+    background: #efe3cf;
+    border: 0.8pt solid #d8c2a4;
+    padding: 8pt 10pt;
+    font-size: 8.5pt;
+    color: #4a3529;
+    margin-bottom: 12pt;
+  }
+  h2 {
+    font-size: 11.2pt;
+    color: #713d32;
+    margin: 12pt 0 5pt;
+    padding-bottom: 3pt;
+    border-bottom: 1pt solid #e2d3be;
+    break-after: avoid;
+  }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 4pt 0 8pt; font-size: 8.8pt; }
+  th, td { padding: 5pt 7pt; border: 0.5pt solid #e2d3be; text-align: left; vertical-align: top; }
+  th { width: 36%; background: #faf6ed; color: #5b3228; }
+  tr { break-inside: avoid; }
+  ul, ol { margin: 4pt 0 8pt; padding-left: 16pt; }
+  li { margin: 3pt 0; break-inside: avoid; }
+  .blank { color: #756354; font-style: italic; }
+  .source { font-size: 8.3pt; color: #5b4b3e; background: #faf6ed; padding: 6pt 8pt; border-left: 2.5pt solid #c9a787; }
+</style>
+</head>
+<body>
+  <div class="banner">
+    <div class="brand">UdyamSaathi · Preparation Reference Sheet</div>
+    <h1>$title</h1>
+    <p class="meta">Prepared for: $founder_name · Generated: $generated_date UTC · Source checked: $checked_on</p>
+  </div>
+
+  <div class="notice">
+    <strong>UNOFFICIAL PREPARATION DOCUMENT:</strong> This sheet is a founder preparation aid only. It is <strong>not</strong> a government form, official certificate, submitted application, bank approval, or identity verification record. Enter full Aadhaar/PAN numbers and OTPs <strong>only</strong> on the official portal or at your bank branch.
+  </div>
+
+  <h2>Purpose &amp; Applicability</h2>
+  <p>$purpose</p>
+  <p><strong>Your applicability note:</strong> $applicability</p>
+
+  <h2>Prefilled Preparation Details (Blanks Must Be Filled by You)</h2>
+  <table>
+    <tbody>$prefilled_rows</tbody>
+  </table>
+
+  <h2>Required Documents &amp; Information</h2>
+  <ul>$requirements_items</ul>
+
+  <h2>Step-by-Step Instructions</h2>
+  <ol>$step_items</ol>
+
+  <h2>Official Source</h2>
+  <p class="source"><strong>Portal / Reference:</strong> $source_url<br><strong>Checked on:</strong> $checked_on<br><strong>Note:</strong> $fee_note</p>
+</body>
+</html>

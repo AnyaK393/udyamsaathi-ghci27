@@ -1,5 +1,5 @@
 import { ApplicationActions, MyApplications, useApplications } from "./Applications";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { CapitalGuide } from "./CapitalGuide";
 import { CapitalPlan, FitReasons } from "./CapitalPlan";
 import { useFounder } from "./Founder";
@@ -65,10 +65,17 @@ export default function SchemeDirectory({
       };
     }, [client, personal, rows, minimumRevision]),
   );
+  const params = useLocalSearchParams<{ scheme_id?: string }>();
+  const paramScheme = typeof params.scheme_id === "string" && /^[A-Z0-9_]+$/.test(params.scheme_id) ? params.scheme_id : undefined;
   const [query, search] = useState("");
   const [benefit, setBenefit] = useState("");
   const [state, setState] = useState("");
-  const [expanded, expand] = useState("");
+  const [expandedState, setExpandedState] = useState<{ param: string | undefined; id: string }>({
+    param: paramScheme,
+    id: paramScheme ?? "",
+  });
+  const expanded = expandedState.param === paramScheme ? expandedState.id : (paramScheme ?? "");
+  const expand = (id: string) => setExpandedState({ param: paramScheme, id });
 
   useEffect(() => {
     let active = true;
@@ -281,6 +288,15 @@ export default function SchemeDirectory({
                           "ऋण चुकाना होगा। ब्याज, दस्तावेज़ और आवेदन की शर्तें संस्था से जाँचें। मंज़ूरी की गारंटी नहीं है।",
                         )}
                       </Text>
+                      <Button
+                        title={t("कागदपत्रांची तयारी करा", "Prepare Documents", "दस्तावेज़ तैयार करें")}
+                        onPress={() =>
+                          router.navigate({
+                            pathname: "/documents",
+                            params: { scheme_id: row.id, from: "capital" },
+                          })
+                        }
+                      />
                     </View>
                   )}
                   <Pressable

@@ -128,8 +128,64 @@ export type Scan = {
   scan_id: string;
   document_type: DocumentKind;
   confirmation_state: "proposed" | "confirmed";
+  masked_reference?: string | null;
+  missing_fields?: string[];
+  warnings?: string[];
   fields: Fields;
 };
+export type BusinessReportSummary = {
+  report_id: string;
+  profile_revision: number;
+  current_revision: number;
+  stale: boolean;
+  created_at: number;
+  explanation_mode: "live" | "deterministic";
+  explanations: Record<"mr" | "hi" | "en", string>;
+  preview: {
+    founder_name?: string;
+    city?: string;
+    business_type?: string | null;
+    business_stage?: string | null;
+    executive_overview?: string;
+    unit_contribution_paise?: number | null;
+    margin_percent?: number | null;
+    break_even_units?: number | null;
+    funding_need_paise?: number | null;
+    own_contribution_paise?: number | null;
+    funding_gap_paise?: number | null;
+    fixed_costs_included?: boolean;
+    potential_schemes?: string[];
+    missing_count?: number;
+    missing_items?: string[];
+  };
+  download_path: string;
+};
+
+export type GuideId = "udyam" | "shop_act" | "current_account";
+export type GuideItem = {
+  id: GuideId;
+  title: Record<"mr" | "hi" | "en", string>;
+  summary: Record<"mr" | "hi" | "en", string>;
+  applicability: Record<"mr" | "hi" | "en", string>;
+  fee_note: Record<"mr" | "hi" | "en", string>;
+  source_url: string;
+  source_label: Record<"mr" | "hi" | "en", string>;
+  checked_on: string;
+  requirements: Record<"mr" | "hi" | "en", string>[];
+  available_info: Record<"mr" | "hi" | "en", string>[];
+  missing_info: Record<"mr" | "hi" | "en", string>[];
+  steps: { id: string; text: Record<"mr" | "hi" | "en", string> }[];
+  spoken_text: Record<"mr" | "hi" | "en", string>;
+  progress: {
+    completed_steps: string[];
+    completed_count: number;
+    total_steps: number;
+    status: "not_started" | "in_progress" | "ready";
+    updated_at: number | null;
+  };
+  sheet_download_path: string;
+};
+
 export type ChecklistItem = { title: string; why: string; url: string };
 export type FounderMemorySnapshot = {
   signup: { display_name: string; city: string; language: "mr" | "hi" | "en" };
@@ -289,7 +345,7 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      pdf || path.endsWith("/scan") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") || path.endsWith("/conversation/assess") || path.endsWith("/conversation/roadmap") || path.endsWith("/voice/speak") ? 30000 : 12000,
+      pdf || path.endsWith("/scan") || path.endsWith("/documents/report") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") || path.endsWith("/conversation/assess") || path.endsWith("/conversation/roadmap") || path.endsWith("/voice/speak") ? 30000 : 12000,
     );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {
@@ -509,6 +565,13 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
         if (data.mode !== "live" || !Array.isArray(data.items)) throw Error("CHECKLIST");
         return data.items;
       },
+      documentReadiness(schemeId: string | null) {
+        return request<import("./documentChecklist").Readiness>(
+          "/api/v1/documents/readiness" + (schemeId === null ? "" : "?scheme_id=" + encodeURIComponent(schemeId)), { headers });
+      },
+      updateDocumentReadiness(scheme_id: string | null, document_id: string, status: import("./documentChecklist").DocumentStatus) {
+        return post<import("./documentChecklist").Readiness>("documents/readiness", { scheme_id, document_id, status });
+      },
       async scan(kind: DocumentKind, image: Blob) {
         const form = new FormData();
         form.append("document_type", kind);
@@ -519,6 +582,9 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           scan_id: string;
           document_type: DocumentKind;
           proposed_fields: Fields;
+          masked_reference?: string | null;
+          missing_fields?: string[];
+          warnings?: string[];
           confirmation_state: string;
         }>("documents/scan", form);
         if (
@@ -531,7 +597,10 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           scan_id: result.scan_id,
           document_type: kind,
           confirmation_state: "proposed",
-          fields: result.proposed_fields,
+          masked_reference: result.masked_reference ?? null,
+          missing_fields: Array.isArray(result.missing_fields) ? result.missing_fields : [],
+          warnings: Array.isArray(result.warnings) ? result.warnings : [],
+          fields: result.proposed_fields ?? {},
         } satisfies Scan;
       },
       async confirmDocument(scan: Scan, fields: Fields) {
@@ -539,6 +608,8 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           mode: string;
           scan_id: string;
           confirmation_state: string;
+          masked_reference?: string | null;
+          fields?: Fields;
         }>("documents/" + encodeURIComponent(scan.scan_id) + "/confirm", {
           fields,
         });
@@ -547,6 +618,66 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
           result.confirmation_state !== "confirmed"
         )
           throw Error("SCAN");
+        return {
+          ...scan,
+          confirmation_state: "confirmed",
+          masked_reference: result.masked_reference ?? null,
+          fields: result.fields ?? fields,
+        } satisfies Scan;
+      },
+      async deleteDocument(scanId: string) {
+        if (!scanId) throw Error("SCAN");
+        await request<void>("/api/v1/documents/" + encodeURIComponent(scanId), {
+          method: "DELETE",
+          headers,
+        });
+      },
+      async businessReport() {
+        const data = await request<{ mode: string; report: BusinessReportSummary | null }>(
+          "/api/v1/documents/report",
+          { headers },
+        );
+        if (data.mode !== "live") throw Error("MODE");
+        return data.report;
+      },
+      async generateBusinessReport() {
+        const data = await post<{ mode: string; report: BusinessReportSummary | null }>(
+          "documents/report",
+          {},
+        );
+        if (!data.report || !data.report.report_id) throw Error("REPORT");
+        return data.report;
+      },
+      downloadBusinessReport(reportId: string) {
+        if (!reportId) throw Error("REPORT");
+        return request<Uint8Array>(
+          "/api/v1/documents/report/" + encodeURIComponent(reportId) + "/download",
+          { headers },
+          true,
+        );
+      },
+      async guidance() {
+        const data = await request<{ mode: string; guides: GuideItem[] }>(
+          "/api/v1/documents/guidance",
+          { headers },
+        );
+        if (data.mode !== "live" || !Array.isArray(data.guides)) throw Error("GUIDANCE");
+        return data.guides;
+      },
+      async saveGuidanceProgress(guideId: GuideId, completed_steps: string[]) {
+        const data = await post<{ mode: string; guide: GuideItem }>(
+          "documents/guidance/" + encodeURIComponent(guideId) + "/progress",
+          { completed_steps },
+        );
+        if (!data.guide || data.guide.id !== guideId) throw Error("GUIDANCE");
+        return data.guide;
+      },
+      downloadGuidanceSheet(guideId: GuideId) {
+        return request<Uint8Array>(
+          "/api/v1/documents/guidance/" + encodeURIComponent(guideId) + "/sheet",
+          { headers },
+          true,
+        );
       },
       async readinessPack(revision: number) {
         const pack = await post<{

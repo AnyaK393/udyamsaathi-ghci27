@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .db import (
+    BusinessReport,
     ConversationTurn,
     DocumentPack,
     DocumentScan,
@@ -21,6 +22,7 @@ from .db import (
     FounderProfile,
     FounderRoadmap,
     FounderTask,
+    GuidanceProgress,
     Introduction,
     LoginSession,
     NetworkProfile,
@@ -71,10 +73,10 @@ from .tts import TtsError, synthesize
 from .voice import MAX_BODY_BYTES, SttError, extract, parse_upload, transcribe, validate_patch
 from .business import analyze, explain, task_list
 from .capital import pilot, schemes
-from . import applications, capital_guide
+from . import applications, business_report, capital_guide, document_checklist as doc_checklists, guidance
 from .capital_fit import Assessment, PlanEdit, assess
 from .scheme_catalog import CatalogResponse, DetailResponse, load_catalog
-from .documents import MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
+from .documents import DocumentScanError, MAX_BODY_BYTES as MAX_IMAGE_BODY_BYTES, approved_fields, checklist_for, parse_upload as parse_image_upload, render_pdf, scan_image, signature
 from .network_catalog import NetworkListing
 from .network import CONSENT_VERSION, allowed_match, relevant_match, handoff_url, phone_for, public_intro, public_text, visible_profile, listing_details
 
@@ -111,6 +113,9 @@ def create_app(engine):
     applications.SchemeApplication.__table__.create(engine, checkfirst=True)
     DocumentScan.__table__.create(engine, checkfirst=True)
     DocumentPack.__table__.create(engine, checkfirst=True)
+    BusinessReport.__table__.create(engine, checkfirst=True)
+    doc_checklists.DocumentChecklist.__table__.create(engine, checkfirst=True)
+    GuidanceProgress.__table__.create(engine, checkfirst=True)
     NetworkProfile.__table__.create(engine, checkfirst=True)
     NetworkListing.__table__.create(engine, checkfirst=True)
     Introduction.__table__.create(engine, checkfirst=True)
@@ -147,6 +152,10 @@ def create_app(engine):
         return SessionInfo(access_token=token, role=user.role, full_name=profile.display_name if profile else user.username,
                            language=profile.language if profile else 'mr',
                            expires_at=datetime.fromtimestamp(expiry, timezone.utc))
+
+    @app.exception_handler(DocumentScanError)
+    async def document_scan_error(_request: Request, exc: DocumentScanError):
+        return error_response(exc.status_code, exc.code, exc.message, retryable=exc.retryable)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request: Request, exc):
@@ -636,6 +645,50 @@ def create_app(engine):
                 "confirmation_state": row.status, "masked_reference": (row.confirmed_fields if row.status == 'confirmed' else row.proposed_fields).get('masked_reference'),
                 "fields": row.confirmed_fields if row.status == 'confirmed' else row.proposed_fields} for row in rows]}
 
+    @app.get("/api/v1/documents/readiness")
+    def document_readiness(scheme_id: str | None = None, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        return doc_checklists.readiness(db, login.user_id, catalog, scheme_id, profile.confirmed_fields or {})
+
+    @app.post("/api/v1/documents/readiness")
+    def update_document_readiness(body: doc_checklists.ChecklistChange, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        profile = db.get(FounderProfile, login.user_id)
+        if profile is None:
+            raise HTTPException(403)
+        return doc_checklists.change(db, login.user_id, catalog, body, profile.confirmed_fields or {})
+
+    @app.get("/api/v1/documents/guidance")
+    def get_guidance(response: Response, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"mode": "live", "guides": guidance.list_guidance(db, login.user_id)}
+
+    @app.post("/api/v1/documents/guidance/{guide_id}/progress")
+    def save_guidance_progress(guide_id: str, body: guidance.ProgressUpdate, response: Response,
+                               login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"mode": "live", "guide": guidance.update_progress(db, login.user_id, guide_id, body)}
+
+    @app.get("/api/v1/documents/guidance/{guide_id}/sheet")
+    def download_guidance_sheet(guide_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        pdf = guidance.render_reference_sheet_pdf(db, login.user_id, guide_id)
+        return Response(
+            pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="udyamsaathi-{guide_id}-reference-sheet.pdf"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
     @app.get("/api/v1/documents/checklist")
     def document_checklist(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
         profile = db.get(FounderProfile, login.user_id)
@@ -652,6 +705,11 @@ def create_app(engine):
             raise HTTPException(409)
         scan.confirmed_fields = approved_fields(scan.document_type, body.fields)
         scan.status = 'confirmed'
+        db.execute(delete(doc_checklists.DocumentChecklist).where(
+            doc_checklists.DocumentChecklist.founder_id == login.user_id,
+            doc_checklists.DocumentChecklist.scheme_id == '',
+            doc_checklists.DocumentChecklist.document_id == scan.document_type,
+        ))
         db.commit()
         return {"mode": "live", "scan_id": scan.id, "confirmation_state": scan.status,
                 "masked_reference": scan.confirmed_fields.get('masked_reference'), "fields": scan.confirmed_fields}
@@ -664,6 +722,52 @@ def create_app(engine):
         db.delete(scan)
         db.commit()
         return Response(status_code=204)
+
+    @app.get("/api/v1/documents/report")
+    def get_business_report(response: Response, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        response.headers["Cache-Control"] = "private, no-store"
+        ctx = business_report.gather_report_context(db, login.user_id, catalog_version, catalog)
+        row = db.get(BusinessReport, login.user_id)
+        return {"mode": "live", "report": business_report.serialize_report(row, ctx)}
+
+    @app.post("/api/v1/documents/report")
+    def create_business_report(response: Response, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        response.headers["Cache-Control"] = "private, no-store"
+        report = business_report.generate_report(db, login.user_id, catalog_version, catalog)
+        db.execute(delete(doc_checklists.DocumentChecklist).where(
+            doc_checklists.DocumentChecklist.founder_id == login.user_id,
+            doc_checklists.DocumentChecklist.document_id == 'project_report',
+            doc_checklists.DocumentChecklist.scheme_id.in_(('', 'PMEGP_NEW')),
+        ))
+        db.commit()
+        return {"mode": "live", "report": report}
+
+    @app.get("/api/v1/documents/report/{report_id}/download")
+    def download_business_report(report_id: str, login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):
+        if db.get(FounderProfile, login.user_id) is None:
+            raise HTTPException(403)
+        row = db.get(BusinessReport, login.user_id)
+        if row is None or row.id != report_id:
+            raise HTTPException(404)
+        ctx = business_report.gather_report_context(db, login.user_id, catalog_version, catalog)
+        if row.profile_revision != ctx["profile_revision"] or row.data_signature != ctx["data_signature"]:
+            raise HTTPException(409)
+        meta = row.metadata_json or {}
+        narrative = meta.get("narrative") or business_report._deterministic_narrative(ctx)
+        pdf = business_report.render_business_report_pdf(ctx, narrative, row.explanation_mode, row.created_at)
+        return Response(
+            pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="udyamsaathi-business-report.pdf"',
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post("/api/v1/documents/packs")
     def create_pack(login: LoginSession = Depends(current_session), db: Session = Depends(db_session)):

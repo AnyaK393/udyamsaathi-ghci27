@@ -14,6 +14,13 @@ class Translation(BaseModel):
     hi: str = Field(min_length=1)
 
 
+class DocumentRequirement(BaseModel):
+    id: str = Field(pattern=r'^[a-z_]+$')
+    title: Translation
+    requirement: Literal['required', 'conditional', 'unknown']
+    note: Translation
+
+
 class Scheme(BaseModel):
     id: str = Field(pattern=r'^[A-Z0-9_]+$')
     benefit: Literal['loan', 'subsidy', 'grant']
@@ -24,6 +31,7 @@ class Scheme(BaseModel):
     limit: Translation
     audience: Translation
     details: Translation
+    documents: list[DocumentRequirement] = Field(default_factory=list)
 
     @field_validator('source')
     @classmethod
