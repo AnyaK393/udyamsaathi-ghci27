@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ankur (अंकुर) — Voice-first multilingual business readiness companion for micro-entrepreneurs in India. GHCI 27 hackathon prototype.">
+  <title>Ankur (अंकुर) · GHCI 27 Demo</title>
+  <link rel="icon" type="image/png" href="assets/ankur-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand-chip" href="#top">
+        <img src="assets/ankur-icon.png" alt="Ankur icon">
+        <span>Ankur<small>अंकुर</small></span>
+      </a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#overview">Overview</a>
+        <a href="#tabs">Features</a>
+        <a href="#try">Try the App</a>
+        <a href="#journey">Demo Journey</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <section class="hero">
+      <span class="hero-badge">GHCI 27 Hackathon Prototype</span>
+      <img class="hero-banner" src="assets/ankur-banner.png" alt="Ankur अंकुर">
+      <h1>From a spoken business idea to lender-ready preparation.</h1>
+      <p class="lead">
+        A voice-first mobile companion helping first-time and micro-entrepreneurs validate unit economics,
+        connect with mentors and suppliers with mutual consent, check government schemes, and prepare real paperwork.
+      </p>
+      <div class="lang-row" aria-label="Supported languages">
+        <span class="pill">मराठी (Marathi)</span>
+        <span class="pill">हिन्दी (Hindi)</span>
+        <span class="pill">English</span>
+      </div>
+
+      <div class="cta-row">
+        <a id="btn-apk" class="btn btn-primary" hidden target="_blank" rel="noopener noreferrer">Download Android APK</a>
+        <a id="btn-video" class="btn btn-secondary" hidden target="_blank" rel="noopener noreferrer">Watch Demo Video</a>
+        <a id="btn-repo" class="btn btn-outline" hidden target="_blank" rel="noopener noreferrer">View GitHub Repo</a>
+      </div>
+      <p id="artifacts-pending" class="availability-note" hidden>
+        Preview APK and demo video links will appear here once published.
+      </p>
+
+      <img class="divider" src="assets/ankur-divider.png" alt="">
+    </section>
+
+    <section id="overview">
+      <h2 class="section-title">Problem &amp; Solution</h2>
+      <div class="accent-bar"></div>
+      <div class="grid-2">
+        <article class="card">
+          <span class="tag tag-brown">The Problem</span>
+          <h3>Fragmented, English-heavy business readiness</h3>
+          <p>
+            Many women and micro-entrepreneurs have real skills and customers, yet stall between an idea and formal finance —
+            facing spreadsheets in English, opaque scheme rules, scattered paperwork requirements, and unverified middlemen.
+          </p>
+        </article>
+        <article class="card">
+          <span class="tag tag-olive">The Solution</span>
+          <h3>Voice-first guidance backed by deterministic math</h3>
+          <p>
+            Ankur listens in Marathi, Hindi, or English, calculates margins and funding gaps deterministically in Python,
+            matches versioned official schemes transparently, runs local on-server OCR on fictional specimens,
+            and builds real downloadable A4 PDF reports and registration prep sheets.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="tabs">
+      <h2 class="section-title">Four Integrated Tabs</h2>
+      <div class="accent-bar"></div>
+      <div class="grid-2">
+        <article class="card">
+          <span class="tag tag-terra">1 · Co-Founder</span>
+          <h3>Voice discovery &amp; deterministic economics</h3>
+          <p>
+            Multi-turn Gemini discovery with Sarvam STT/TTS in Marathi, Hindi, and English.
+            Extracts proposed facts (never silently overwriting confirmed entries), computes unit contribution, break-even,
+            and working-capital need deterministically, and generates a 3-milestone roadmap.
+          </p>
+        </article>
+        <article class="card">
+          <span class="tag tag-ochre">2 · Network</span>
+          <h3>Consent-based mentors &amp; suppliers</h3>
+          <p>
+            Multilingual search and strict filters across mentors and suppliers.
+            Founders send introduction requests with explicit consent; WhatsApp handoff unlocks only after
+            mutual acceptance.
+          </p>
+        </article>
+        <article class="card">
+          <span class="tag tag-olive">3 · Capital</span>
+          <h3>Source-cited scheme matching</h3>
+          <p>
+            Preliminary eligibility checks against versioned PIB and Maharashtra LIDCOM scheme data
+            with checked dates and official links. Hand off directly into My Docs via
+            <strong>Prepare Documents</strong> and return to the same scheme.
+          </p>
+        </article>
+        <article class="card">
+          <span class="tag tag-brown">4 · My Docs</span>
+          <h3>Checklist, local OCR, PDF report &amp; guidance</h3>
+          <p>
+            Scheme-specific checklists, local Tesseract OCR (<code>eng+mar+hin</code>) storing masked IDs only,
+            an on-demand A4 English Business Project Report PDF, and step-by-step Udyam, Maharashtra Shop Act,
+            and Current Account guides with full-text Sarvam voice playback.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="try">
+      <h2 class="section-title">How to Try Ankur</h2>
+      <div class="accent-bar"></div>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Install the Android Preview APK</h3>
+          <ol class="steps">
+            <li>Download the APK using the button at the top of this page (Android device).</li>
+            <li>When prompted, allow <strong>Install unknown apps</strong> for your browser.</li>
+            <li>Open <strong>Ankur</strong> — no Expo Go, Metro server, or laptop is required.</li>
+            <li>Grant microphone permission for voice discovery and camera/gallery permission for fictional specimen OCR.</li>
+          </ol>
+          <p id="backend-status-row" class="availability-note" hidden>
+            Hosted backend health check: <a id="backend-health-link" target="_blank" rel="noopener noreferrer">Check /health ↗</a>
+          </p>
+        </article>
+        <article class="card">
+          <h3>Create Your Own Isolated Account</h3>
+          <ol class="steps">
+            <li>Choose your language (<strong>मराठी</strong>, <strong>हिन्दी</strong>, or <strong>English</strong>).</li>
+            <li>Select <strong>Founder</strong> (or <strong>Mentor / Supplier</strong> to test the receiving side).</li>
+            <li>Tap <strong>Sign Up</strong> to create a brand-new, completely isolated account with zero pre-filled demo data.</li>
+          </ol>
+          <div id="reviewer-box" class="notice" style="margin-top: 12px;" hidden>
+            <strong>Reviewer Note:</strong> <span id="reviewer-text"></span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="specimens" hidden>
+      <h2 class="section-title">Fictional Specimen Images (for OCR Testing)</h2>
+      <div class="accent-bar"></div>
+      <div class="card">
+        <img class="sprout" src="assets/ankur-sprout.png" alt="">
+        <p>
+          These clearly marked fictional specimens contain <strong>no real personal data</strong>.
+          Do not upload real Aadhaar or PAN cards to the prototype.
+        </p>
+        <div class="cta-row" style="justify-content: flex-start;">
+          <a id="btn-pan-specimen" class="btn btn-secondary" hidden download>Download Fictional PAN Specimen</a>
+          <a id="btn-aadhaar-specimen" class="btn btn-outline" hidden download>Download Fictional Aadhaar Specimen</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="journey">
+      <h2 class="section-title">Suggested 2-Minute Demo Journey</h2>
+      <div class="accent-bar"></div>
+      <div class="card">
+        <ol class="steps">
+          <li><strong>Co-Founder:</strong> Speak or type a micro-business idea in Marathi, Hindi, or English. Confirm extracted numbers and run the business assessment.</li>
+          <li><strong>Network:</strong> Filter suppliers or mentors by category and city; review a connection profile.</li>
+          <li><strong>Capital:</strong> Enter your funding need and own contribution, inspect preliminary scheme matches, tap <strong>View details</strong> → <strong>Prepare Documents</strong>.</li>
+          <li><strong>My Docs:</strong> Review the scheme checklist, scan a fictional <code>DEMO</code>/<code>SPECIMEN</code> PAN image (only masked reference is saved), generate and open your A4 Business Report PDF, then play Udyam guidance in Marathi via Sarvam TTS.</li>
+          <li><strong>Return:</strong> Tap <strong>Back to Capital scheme</strong> and confirm your saved progress persists across app restarts.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <div class="notice">
+        <strong>Hackathon Prototype &amp; Privacy Notice:</strong>
+        Ankur is a synthetic-data prototype built for GHCI 27. It does <strong>not</strong> perform government identity verification,
+        DigiLocker authentication, OTP filing, automatic portal submission, or bank account integration.
+        OCR confirmation stores masked references only (<code>XXXX XXXX ####</code> / <code>XXXXX####X</code>) and never sends
+        identity data to Gemini or Sarvam. Financial reports are labeled as AI-assisted drafts for founder review, not certified
+        financial statements or guaranteed loan approvals.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <img class="divider" src="assets/ankur-divider.png" alt="">
+      <p>Ankur (अंकुर) · Built for GHCI 27 · Official portals open externally on their verified HTTPS domains.</p>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
