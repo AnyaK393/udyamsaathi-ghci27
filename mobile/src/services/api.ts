@@ -345,7 +345,7 @@ async function authenticate(base: string, path: "login" | "signup", credentials:
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      pdf || path.endsWith("/scan") || path.endsWith("/documents/report") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") || path.endsWith("/conversation/assess") || path.endsWith("/conversation/roadmap") || path.endsWith("/voice/speak") ? 30000 : 12000,
+      path === "/health" || pdf || path.endsWith("/scan") || path.endsWith("/documents/report") || path.endsWith("/transcribe") || path.endsWith("/conversation/turn") || path.endsWith("/conversation/assess") || path.endsWith("/conversation/roadmap") || path.endsWith("/voice/speak") ? 45000 : 15000,
     );
     try {
       const res = await fetch(base.replace(/\/+$/, "") + path, {

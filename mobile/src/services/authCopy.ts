@@ -25,7 +25,7 @@ export const authCopy = {
     usernameTaken: "हे वापरकर्तानाव आधीच वापरात आहे. दुसरे निवडा.",
     invalidInput: "माहिती तपासा. वापरकर्तानावात इंग्रजी अक्षरे, अंक किंवा _ वापरा; पासवर्ड किमान ८ अक्षरांचा असावा.",
     roleMismatch: "या खात्याची भूमिका वेगळी आहे. योग्य भूमिका निवडा.",
-    connectionError: "सर्व्हरशी संपर्क झाला नाही. ngrok पत्ता आणि इंटरनेट तपासा.",
+    connectionError: "सर्व्हरशी संपर्क झाला नाही. इंटरनेट तपासा आणि पुन्हा प्रयत्न करा.",
   },
   hi: {
     tagline: "हर उद्यमी को एक सह-संस्थापक चाहिए।",
@@ -53,7 +53,7 @@ export const authCopy = {
     usernameTaken: "यह उपयोगकर्ता नाम पहले से उपयोग में है। दूसरा चुनें।",
     invalidInput: "जानकारी जाँचें। उपयोगकर्ता नाम में अंग्रेज़ी अक्षर, अंक या _ रखें; पासवर्ड कम से कम ८ अक्षरों का हो।",
     roleMismatch: "इस खाते की भूमिका अलग है। सही भूमिका चुनें।",
-    connectionError: "सर्वर से संपर्क नहीं हुआ। ngrok पता और इंटरनेट जाँचें।",
+    connectionError: "सर्वर से संपर्क नहीं हुआ। इंटरनेट जाँचें और फिर कोशिश करें।",
   },
   en: {
     tagline: "Every founder deserves a co-founder.",
@@ -81,6 +81,6 @@ export const authCopy = {
     usernameTaken: "That username is taken. Choose another.",
     invalidInput: "Check your details. Use letters, digits or _ in the username, and at least 8 password characters.",
     roleMismatch: "This account has a different role. Choose the correct role.",
-    connectionError: "Could not reach the server. Check the ngrok address and internet connection.",
+    connectionError: "Could not reach the server. Check your internet connection and retry.",
   },
 } as const;

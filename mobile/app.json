@@ -15,12 +15,19 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.ankur.udyamsaathi",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#914A36",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -29,10 +36,28 @@
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      "expo-audio",
       "expo-sharing",
-      "expo-camera",
-      ["expo-image-picker", {"microphonePermission": false}]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Ankur to use the camera to scan fictional DEMO document specimens."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Ankur to choose fictional DEMO document specimens from your gallery.",
+          "cameraPermission": "Allow Ankur to use the camera to scan fictional DEMO document specimens.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Ankur to use the microphone for Marathi, Hindi, and English voice discovery.",
+          "recordAudioAndroid": true
+        }
+      ]
     ],
     "scheme": "udyamsaathi"
   }
